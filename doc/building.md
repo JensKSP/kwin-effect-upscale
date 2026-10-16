@@ -139,6 +139,16 @@ You may need to authenticate to copy and remove a temporary plugin file.
 KWin and applications keep running. Find the last successful result in
 `build/reload-upscale/latest.log`.
 
+To compare with the effect switched off, unload whichever copy is running:
+
+```bash
+python3 -B tools/reload-upscale.py --off
+```
+
+Run the tool again without `--off` to switch the effect back on. The temporary
+copy cannot be loaded again by its own name, because its file is removed once
+KWin has loaded it.
+
 Qt can keep an unloaded library in memory, so the tool loads a copy under
 a fresh temporary effect name. The normal settings
 page may therefore report Upscale as unloaded, and its Apply button addresses
