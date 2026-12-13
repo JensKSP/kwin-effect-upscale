@@ -5,6 +5,7 @@
 */
 
 #include "display_test.h"
+#include "configsync.h"
 #include "egl_factory.h"
 #include "placement.h"
 #include "upscaleconfig.h"
@@ -350,14 +351,12 @@ void UpscaleDisplayTest::displayShowsTheState()
 {
     // Start from the build's own defaults rather than from whatever an earlier
     // run of this test left in the configuration it writes to.
-    const auto settings = []() {
-        return KConfigGroup(KSharedConfig::openConfig(QStringLiteral("kwinrc")), QStringLiteral("Effect-upscale"));
-    };
-    settings().deleteGroup();
+    KConfigGroup settings(KSharedConfig::openConfig(QStringLiteral("kwinrc")), QStringLiteral("Effect-upscale"));
+    settings.deleteGroup();
     // Exercise these modes in release builds as well as Debug builds.
-    settings().writeEntry("OsdStatistics", true);
-    settings().writeEntry("OsdDeveloper", true);
-    KSharedConfig::openConfig(QStringLiteral("kwinrc"))->sync();
+    settings.writeEntry("OsdStatistics", true);
+    settings.writeEntry("OsdDeveloper", true);
+    QVERIFY(upscaleSyncConfig(settings));
 
     UpscaleDisplay display;
     UpscaleConfig::self()->read();
@@ -453,8 +452,8 @@ void UpscaleDisplayTest::displayShowsTheState()
 
     // The master switch hides every mode. Nothing is composed, nothing is
     // drawn, and the area it reported is given up with the rest.
-    settings().writeEntry("Osd", false);
-    KSharedConfig::openConfig(QStringLiteral("kwinrc"))->sync();
+    settings.writeEntry("Osd", false);
+    QVERIFY(upscaleSyncConfig(settings));
     UpscaleConfig::self()->read();
     display.reconfigure();
     QVERIFY(!display.enabled());
@@ -466,8 +465,8 @@ void UpscaleDisplayTest::displayShowsTheState()
     GLFramebuffer::popFramebuffer();
     QVERIFY(display.text().isEmpty());
     QCOMPARE(glGetError(), GL_NO_ERROR);
-    settings().deleteGroup();
-    KSharedConfig::openConfig(QStringLiteral("kwinrc"))->sync();
+    settings.deleteGroup();
+    QVERIFY(upscaleSyncConfig(settings));
 }
 
 int main(int argc, char **argv)

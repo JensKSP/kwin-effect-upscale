@@ -34,7 +34,7 @@ RUN test -n "$DEPENDENCY_EPOCH" \
         ca-certificates \
         devscripts \
         equivs \
-        clang \
+        clang-19 \
         ccache \
         pipx \
         git \
@@ -46,6 +46,10 @@ RUN test -n "$DEPENDENCY_EPOCH" \
 # debian/control has moved on is told to rebuild, rather than failing later
 # on a missing header that names neither the image nor the dependency.
 RUN sha256sum /tmp/upscale-debian-control > /etc/upscale-dependency-stamp
+
+# KWin's itemrenderer.h now pulls in BackendOutput, which uses std::expected.
+# Noble's libstdc++ exposes it with Clang 19, but not with the default Clang 18.
+ENV PATH="/usr/lib/llvm-19/bin:${PATH}"
 
 # Fail while building the image if either compiler or a supported build
 # generator is missing. Project dependencies come from debian/control above.

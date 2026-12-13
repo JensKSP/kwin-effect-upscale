@@ -6,6 +6,7 @@
 
 #include "x11_integration_test.h"
 
+#include "configsync.h"
 #include "x11_client.h"
 
 #include <KConfigGroup>
@@ -85,13 +86,12 @@ void UpscaleX11IntegrationTest::configure(bool enabled, Stored resolution)
     catalogue->reparseConfiguration();
     KConfigGroup entry(catalogue, QStringLiteral("Application-test"));
     entry.writeEntry("Enabled", enabled);
-    entry.sync();
-    const KSharedConfig::Ptr config = KSharedConfig::openConfig(QStringLiteral("kwinrc"));
-    KConfigGroup group(config, QStringLiteral("Effect-upscale"));
+    KWin::upscaleSyncConfig(entry);
+    KConfigGroup group(KSharedConfig::openConfig(QStringLiteral("kwinrc")), QStringLiteral("Effect-upscale"));
     group.writeEntry("Osd", false);
     group.writeEntry("Resolution", int(resolution));
     group.writeEntry("MinimumPixels", 1920 * 1080);
-    group.sync();
+    KWin::upscaleSyncConfig(group);
     const QDBusMessage reply = m_effects.call(QStringLiteral("reconfigureEffect"), QStringLiteral("upscale_test_driver"));
     QVERIFY(reply.type() != QDBusMessage::ErrorMessage);
 }
@@ -448,7 +448,7 @@ void UpscaleX11IntegrationTest::respectsPrimaryOutputRestriction()
     const KSharedConfig::Ptr catalogue = KSharedConfig::openConfig(QStringLiteral("kwinupscalerc"));
     KConfigGroup group(catalogue, QStringLiteral("Application-test"));
     group.writeEntry("X11PrimaryOutputOnly", true);
-    group.sync();
+    KWin::upscaleSyncConfig(group);
     configure(true);
     QTRY_VERIFY2(status().contains(QStringLiteral("only supports the primary output")), qPrintable(status()));
     QCOMPARE(target.geometry(), native);
@@ -458,7 +458,7 @@ void UpscaleX11IntegrationTest::retriesADroppedResizeOnce()
 {
     KConfigGroup entry(KSharedConfig::openConfig(QStringLiteral("kwinupscalerc")), QStringLiteral("Application-test"));
     entry.writeEntry("X11RequiresEmulatedMode", true);
-    entry.sync();
+    KWin::upscaleSyncConfig(entry);
     X11Client target(true, 1);
     QVERIFY(target.show(QByteArrayLiteral("upscale-x11-test"), QRect(0, 0, 3840, 2160)));
     QTRY_VERIFY_WITH_TIMEOUT(target.isFullscreen(), 10000);
@@ -480,7 +480,7 @@ void UpscaleX11IntegrationTest::independentOutputRules()
     second.writeEntry("WindowClass", "second-x11-test");
     second.writeEntry("MethodX11FullScreen", "X11Resize");
     second.writeEntry("Resolution", "Native");
-    second.sync();
+    KWin::upscaleSyncConfig(second);
     X11Client first;
     X11Client other;
     QVERIFY(first.show(QByteArrayLiteral("upscale-x11-test"), QRect(0, 0, 3840, 2160)));
@@ -497,7 +497,7 @@ void UpscaleX11IntegrationTest::independentOutputRules()
 
     second.writeEntry("Resolution", "Performance");
     second.writeEntry("MinimumPixels", 3840 * 2160); // Equality bypasses.
-    second.sync();
+    KWin::upscaleSyncConfig(second);
     configure(true);
     // Reconfiguring restores every managed window before applying the rules
     // again, so the window this rule does not concern leaves its reduced mode
@@ -515,7 +515,7 @@ void UpscaleX11IntegrationTest::independentOutputRules()
     QCOMPARE(first.geometry().size(), QSize(1920, 1080));
 
     second.writeEntry("MinimumPixels", 1920 * 1080);
-    second.sync();
+    KWin::upscaleSyncConfig(second);
     const int judged = judgements();
     configure(true);
     UPSCALE_TRY_SETTLED();
@@ -530,7 +530,7 @@ void UpscaleX11IntegrationTest::independentOutputRules()
     QCOMPARE(first.geometry().size(), QSize(1920, 1080));
 
     second.writeEntry("Resolution", "Native");
-    second.sync();
+    KWin::upscaleSyncConfig(second);
     configure(true);
     UPSCALE_TRY_SETTLED();
     UPSCALE_TRY_GEOMETRY(other, QRect(3840, 0, 3840, 2160));
@@ -555,7 +555,7 @@ void UpscaleX11IntegrationTest::matchesTheProgramBehindTheWindow()
     KConfigGroup entry(catalogue, QStringLiteral("Application-test"));
     entry.writeEntry("Executable", ".*/upscale_x11_integration_test");
     entry.writeEntry("ExecutableMatch", "RegularExpression");
-    entry.sync();
+    KWin::upscaleSyncConfig(entry);
     X11Client target;
     target.reportProcess();
     QVERIFY(target.show(QByteArrayLiteral("upscale-x11-test"), QRect(0, 0, 3840, 2160)));
@@ -566,7 +566,7 @@ void UpscaleX11IntegrationTest::matchesTheProgramBehindTheWindow()
     UPSCALE_TRY_GEOMETRY(target, QRect(0, 0, 1920, 1080));
 
     entry.writeEntry("Executable", ".*/another_program");
-    entry.sync();
+    KWin::upscaleSyncConfig(entry);
     configure(true);
     UPSCALE_TRY_SETTLED();
     QTRY_VERIFY2(status().contains(QStringLiteral("not in the list")), qPrintable(status()));
@@ -582,7 +582,7 @@ void UpscaleX11IntegrationTest::autoResizesAnUnmeasuredX11Window()
     const KSharedConfig::Ptr catalogue = KSharedConfig::openConfig(QStringLiteral("kwinupscalerc"));
     KConfigGroup entry(catalogue, QStringLiteral("Application-test"));
     entry.deleteEntry("MethodX11FullScreen");
-    entry.sync();
+    KWin::upscaleSyncConfig(entry);
     X11Client target;
     QVERIFY(target.show(QByteArrayLiteral("upscale-x11-test"), QRect(0, 0, 3840, 2160)));
     QTRY_VERIFY_WITH_TIMEOUT(target.isFullscreen(), 10000);

@@ -6,6 +6,7 @@
 
 #include "application.h"
 
+#include "configsync.h"
 #include "legacysettings.h"
 
 #include <KConfig>
@@ -288,7 +289,7 @@ void upscaleRestoreApplications()
             group.deleteGroup();
         }
     }
-    config->sync();
+    upscaleSyncConfig(*config);
     upscaleReloadApplications();
 }
 
@@ -406,7 +407,7 @@ bool upscaleWriteApplicationFile(const std::vector<UpscaleApplication> &applicat
         KConfigGroup group(&file, applicationGroupPrefix + application.id);
         writeApplication(group, complete, UpscaleApplication{});
     }
-    return file.sync();
+    return upscaleSyncConfig(file);
 }
 
 std::vector<UpscaleApplication> upscaleReadApplicationFile(const QString &path)
@@ -431,7 +432,7 @@ void upscaleDeleteApplication(const QString &id)
 
 void upscaleSyncApplications()
 {
-    upscaleApplicationConfig()->sync();
+    upscaleSyncConfig(*upscaleApplicationConfig());
     upscaleReloadApplications();
 }
 
