@@ -4,6 +4,7 @@
     SPDX-License-Identifier: GPL-2.0-or-later
 */
 
+#include "configsync.h"
 #include "game_entry.h"
 #include "x11_client.h"
 #include "x11_integration_test.h"
@@ -149,7 +150,7 @@ void UpscaleX11IntegrationTest::presentsAServedGameThatSetsNoMode()
 {
     KConfigGroup entry(KSharedConfig::openConfig(QStringLiteral("kwinupscalerc")), QStringLiteral("Application-test"));
     entry.writeEntry("X11RequiresEmulatedMode", true);
-    entry.sync();
+    KWin::upscaleSyncConfig(entry);
     configure(true);
     QDBusInterface policy(QStringLiteral("org.kde.KWin"), QStringLiteral("/org/kde/KWin/Effect/Upscale1"),
                           QStringLiteral("org.kde.KWin.Effect.Upscale1"), QDBusConnection::sessionBus());
@@ -215,7 +216,7 @@ void UpscaleX11IntegrationTest::winePrefixEligibility()
     } else if (change == QLatin1String("Threshold")) {
         entry.writeEntry("MinimumPixels", 3840 * 2160 + 1);
     }
-    entry.sync();
+    KWin::upscaleSyncConfig(entry);
     configure(change != QLatin1String("Disabled"));
     QDBusInterface policy(QStringLiteral("org.kde.KWin"), QStringLiteral("/org/kde/KWin/Effect/Upscale1"),
                           QStringLiteral("org.kde.KWin.Effect.Upscale1"), QDBusConnection::sessionBus());
@@ -275,18 +276,18 @@ void UpscaleX11IntegrationTest::answersUnlistedGamesUnderAllGames()
     other.writeEntry("Name", QStringLiteral("Other"));
     other.writeEntry("Executable", QStringLiteral(".*/other-game"));
     other.writeEntry("ExecutableMatch", QStringLiteral("RegularExpression"));
-    other.sync();
+    KWin::upscaleSyncConfig(other);
     const auto allGames = [this](bool on) {
         KConfigGroup group(KSharedConfig::openConfig(QStringLiteral("kwinrc")), QStringLiteral("Effect-upscale"));
         group.writeEntry("UnlistedApplications", on);
-        group.sync();
+        KWin::upscaleSyncConfig(group);
         configure(true);
     };
     // The entry goes with the case, or every later case of the session would
     // run with it enabled.
     const auto restore = qScopeGuard([&allGames, &other]() {
         other.deleteGroup();
-        other.sync();
+        KWin::upscaleSyncConfig(other);
         allGames(false);
         upscaleDeclareGame(QCoreApplication::applicationFilePath(), false);
     });

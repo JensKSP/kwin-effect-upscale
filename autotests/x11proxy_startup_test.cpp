@@ -2,6 +2,7 @@
     SPDX-FileCopyrightText: 2026 Jens Koehler <kwin-effect-upscale@koehler-speyer.de>
     SPDX-License-Identifier: GPL-2.0-or-later
 */
+#include "configsync.h"
 #include "startup.h"
 #include <KConfigGroup>
 #include <KSharedConfig>
@@ -27,7 +28,7 @@ void ProxyStartupTest::eitherSwitchDisablesRouting()
         for (const bool proxy : {false, true}) {
             KConfigGroup(config, QStringLiteral("Plugins")).writeEntry("upscaleEnabled", effect);
             KConfigGroup(config, QStringLiteral("Effect-upscale")).writeEntry("X11Proxy", proxy);
-            QVERIFY(config->sync());
+            QVERIFY(KWin::upscaleSyncConfig(*config));
             QCOMPARE(UpscaleX11::requestedRouting(), effect && proxy);
         }
     }

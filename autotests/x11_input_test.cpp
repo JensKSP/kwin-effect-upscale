@@ -4,6 +4,7 @@
     SPDX-License-Identifier: GPL-2.0-or-later
 */
 
+#include "configsync.h"
 #include "x11_client.h"
 #include "x11_integration_test.h"
 
@@ -193,7 +194,7 @@ void UpscaleX11IntegrationTest::keepsTheKeyboardWhereThePointerIs()
     const QString previousPolicy = windows.readEntry("FocusPolicy", "ClickToFocus");
     const bool hadPolicy = windows.hasKey("FocusPolicy");
     windows.writeEntry("FocusPolicy", "FocusFollowsMouse");
-    windows.sync();
+    KWin::upscaleSyncConfig(windows);
     QDBusInterface kwin(QStringLiteral("org.kde.KWin"), QStringLiteral("/KWin"), QStringLiteral("org.kde.KWin"),
                         QDBusConnection::sessionBus());
     const auto restorePolicy = qScopeGuard([&] {
@@ -202,7 +203,7 @@ void UpscaleX11IntegrationTest::keepsTheKeyboardWhereThePointerIs()
         } else {
             windows.deleteEntry("FocusPolicy");
         }
-        windows.sync();
+        KWin::upscaleSyncConfig(windows);
         kwin.call(QStringLiteral("reconfigure"));
     });
     kwin.call(QStringLiteral("reconfigure"));
@@ -346,7 +347,7 @@ public:
 private:
     void reconfigure()
     {
-        m_group.sync();
+        KWin::upscaleSyncConfig(m_group);
         QDBusInterface kwin(QStringLiteral("org.kde.KWin"), QStringLiteral("/KWin"), QStringLiteral("org.kde.KWin"),
                             QDBusConnection::sessionBus());
         kwin.call(QStringLiteral("reconfigure"));
