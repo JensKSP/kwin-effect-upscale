@@ -35,7 +35,7 @@ sudo mk-build-deps --install --remove debian/control
 Other distributions provide the same components under their own package names.
 The CMake package names to look for are `ECM`, `Qt6`, `KF6` (Config,
 CoreAddons, I18n, and KCMUtils for the settings module), `KWin`, `Libdrm` and
-`XCB` (XCB, RANDR). The X11 session proxy also needs `Xwayland` installed in
+`XCB` (XCB, RANDR and RES). The X11 session proxy also needs `Xwayland` in
 `/usr/bin` or `/usr/local/bin` when the build is configured.
 
 ## Build
@@ -59,14 +59,14 @@ sudo cmake --install build
 ```
 
 The default build includes the settings module (`KWIN_BUILD_KCMS=ON`).
-These are the main installed paths on a multiarch system.
+The main paths depend on the directories configured by KDEInstallDirs.
 
 ```text
-<prefix>/lib/<multiarch>/qt6/plugins/kwin/effects/plugins/upscale.so
-<prefix>/lib/<multiarch>/qt6/plugins/kwin/effects/configs/kwin_upscale_config.so
-<sysconfdir>/xdg/kwinupscalerc
+<plugindir>/kwin/effects/plugins/upscale.so
+<plugindir>/kwin/effects/configs/kwin_upscale_config.so
+<confdir>/kwinupscalerc
 <libexecdir>/kwin-upscale-x11/Xwayland
-<sysconfdir>/xdg/plasma-workspace/env/kwin-upscale-x11.sh
+<confdir>/plasma-workspace/env/kwin-upscale-x11.sh
 ```
 
 `kwinupscalerc` holds the effect's own defaults and lands in KDE's
@@ -77,16 +77,18 @@ directory, which KConfig layers over this one.
 The install prefix defaults to the one KDE Frameworks uses. On Debian that is
 `/usr`, which is also where Qt and KWin look for plugins.
 
-For a custom prefix, the session starting `kwin_wayland` needs the plugin
-location in `QT_PLUGIN_PATH`.
+For a custom installation, check the actual paths in
+`build/install_manifest.txt`. Set these variables in the session that starts
+`kwin_wayland`, keeping any existing search paths.
 
-```text
-<prefix>/lib/<multiarch>/qt6/plugins
-```
+- Add `<plugindir>` to `QT_PLUGIN_PATH`. This is the configured
+  `KDE_INSTALL_PLUGINDIR`, the directory directly above `kwin/effects` in the
+  plugin path.
+- Add `<confdir>` to `XDG_CONFIG_DIRS`. This is `KDE_INSTALL_CONFDIR`, the
+  directory containing `kwinupscalerc` and the Plasma session hook tree.
 
-The effect's defaults and the X11 session hook land in `<prefix>/etc/xdg`, which
-must be in the session's `XDG_CONFIG_DIRS` for the default profiles and the
-proxy to work. Log out and back in to pick up the session hook, then
+Resolve relative install directories against `CMAKE_INSTALL_PREFIX`.
+Log out and back in to pick up the session hook, then
 [check that the effect is running](user-guide.md#check-that-the-effect-is-running).
 
 ## Reload during development

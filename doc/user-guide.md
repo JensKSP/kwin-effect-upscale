@@ -167,10 +167,11 @@ for a smaller image through that method. A game may still supply one.
 
 1. Start the game. In **Upscale → Applications**, choose **Add from Window…**
    and pick the game window. Choose the game itself, avoiding its launcher.
-2. Check the **Identification** tab. The picker uses a program path when
-   possible and falls back to the window class and instance for shared
-   runtimes. Every populated field must match. A match based on window details
-   becomes available only once the window exists.
+2. Check the **Identification** tab. **Name** is a label you can change
+   freely. Each populated field among **Program**, **Window class** and
+   **Window instance** must match. The picker prefers a program path. For
+   shared runtimes it may use the window class and instance, which become
+   available only once the window exists.
 3. Make sure the new entry is checked. Enable **Show frame rate** for this
    game, apply the changes and relaunch it fullscreen.
 4. Check the supplied size, the edges of the picture and pointer alignment.
@@ -242,8 +243,12 @@ your [problem report](../CONTRIBUTING.md#reporting-a-problem).
 
 ## Turn it off
 
-Uncheck one game under **Applications** or uncheck **Upscale** in
-**Desktop Effects** to disable the whole effect. Apply and restart the game.
-Log out and back in to remove the X11 proxy from the session. To uninstall,
-remove `kwin-effect-upscale` with your distribution's package manager or follow
-the [source build removal steps](building.md#uninstall-a-source-build).
+- **One game.** Uncheck its entry under **Applications**, apply the change
+  and restart the game. This leaves session-wide X11 routing unchanged.
+- **The X11 proxy only.** Under **X11 Session**, uncheck **Enable the X11
+  proxy at login**. Apply, then log out and back in to use Xwayland directly.
+- **The entire effect and proxy.** Uncheck **Upscale** in **Desktop Effects**.
+  Apply, then log out and back in to start a session without the proxy.
+
+To uninstall, remove `kwin-effect-upscale` with your distribution's package
+manager or follow the [source build removal steps](building.md#uninstall-a-source-build).
