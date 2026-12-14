@@ -139,7 +139,8 @@ output. A game or display path may offer only certain sizes.
 | Custom | Adjust **Resolution scale** | 50–100% |
 
 **Native** still allows Upscale to enlarge a smaller image the game supplies
-on its own. For a baseline with the effect disabled, uncheck that game's entry.
+on its own. For a baseline without Upscale, [turn off the entire effect and
+proxy](#turn-it-off), then restore the game's usual resolution.
 
 **Upscale on screens larger than** counts physical pixels. By default a
 screen with 2,073,600 pixels or fewer is skipped. Choose **Any screen** to
@@ -168,14 +169,18 @@ for a smaller image through that method. A game may still supply one.
 1. Start the game. In **Upscale → Applications**, choose **Add from Window…**
    and pick the game window. Choose the game itself, avoiding its launcher.
 2. Check the **Identification** tab. **Name** is a label you can change
-   freely. Each populated field among **Program**, **Window class** and
-   **Window instance** must match. The picker prefers a program path. For
-   shared runtimes it may use the window class and instance, which become
-   available only once the window exists.
+   freely. For ordinary window matching, fill in at least one of **Program**,
+   **Window class** and **Window instance**. The first enabled entry whose
+   populated fields all match wins. The picker prefers a program path. For
+   shared runtimes it may use the window class and instance, available once
+   the window exists.
+   [X11 connections](#games-running-through-xwayland) can also identify a
+   game earlier.
 3. Make sure the new entry is checked. Enable **Show frame rate** for this
    game, apply the changes and relaunch it fullscreen.
 4. Check the supplied size, the edges of the picture and pointer alignment.
-   If a menu click lands in the wrong place, disable that game's entry.
+   If a menu click lands in the wrong place, [turn off upscaling for the
+   game](#turn-it-off) before trying again.
 
 To try unlisted games in bulk, check **All games**. Recognition covers
 programs run by Wine or Proton, games in Steam libraries and entries in the
@@ -194,6 +199,17 @@ requires a recognised connection, a suitable Xwayland mode and a single
 enabled display at the desktop origin. A game can also respond to a later
 resize. Native Wayland games receive their requests separately through KWin.
 
+Some [shipped profiles](../src/plugins/upscale/kwinupscalerc) have a separate
+`X11ConnectionExecutable` pattern. On Linux, for example, the proxy can
+recognise Wreckfest by the Windows executable Proton starts before its
+`steam_app_228380` window class and instance exist. Once a window appears,
+ordinary window matching takes priority. If no entry matches the window,
+Upscale can use the enabled profile the proxy already selected for that
+process. Unlisted games can also qualify for early selection under
+**All games**. If the first entry matching the X11 connection is disabled,
+the proxy skips that early request. The later window match still follows
+its own rules.
+
 In **X11 Session**, change **Enable the X11 proxy at login** and apply. Log
 out and back in for the routing change to take effect. With the proxy or
 the effect disabled at login, the session uses Xwayland directly.
@@ -207,7 +223,7 @@ the effect disabled at login, the session uses Xwayland directly.
 | The picture stays native | Check the screen threshold, use fullscreen, then restart the game. Check for a saved resolution in the game and compare it with the requested size. |
 | Picture looks soft | Set the game's internal scale to 100%, try Ultra Quality and check sharpening. The effect also scales menus and text. |
 | Little change in FPS | Check the actual buffer size, frame cap and refresh rate. CPU-limited games may gain little from fewer pixels. |
-| Wrong pointer position or cropped picture | Disable that profile and relaunch the game. For X11, try another login with the proxy disabled. |
+| Wrong pointer position or cropped picture | [Turn off upscaling for the game](#turn-it-off) and relaunch it. For X11, try another login with the proxy disabled. |
 
 ### Check that the effect is running
 
@@ -243,8 +259,12 @@ your [problem report](../CONTRIBUTING.md#reporting-a-problem).
 
 ## Turn it off
 
-- **One game.** Uncheck its entry under **Applications**, apply the change
-  and restart the game. This leaves session-wide X11 routing unchanged.
+- **One game.** Under **Applications**, uncheck the game's entry and any
+  other entries that match it. A disabled entry is skipped during ordinary
+  window matching. In particular, a recognised Wayland game can still fall
+  back to **All games**. Leave **All games** unchecked to prevent that
+  fallback. This also stops automatic handling of other unlisted games.
+  Apply and restart the game. Session-wide X11 routing stays unchanged.
 - **The X11 proxy only.** Under **X11 Session**, uncheck **Enable the X11
   proxy at login**. Apply, then log out and back in to use Xwayland directly.
 - **The entire effect and proxy.** Uncheck **Upscale** in **Desktop Effects**.

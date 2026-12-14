@@ -9,10 +9,13 @@ SPDX-License-Identifier: GPL-2.0-or-later
 [Report a game](../CONTRIBUTING.md#application-entries) ·
 [Validation requirements](upscaling.md#validation-requirements)
 
-To test a game, record its display path and the image it actually supplied.
-Try the same scene with and without upscaling. Check image quality, pointer
-alignment and coverage of the display alongside frame rates. Changes in a
-game's own render scale can affect the comparison.
+Record the game's display path and the image it actually supplied. For a
+baseline, [turn off the effect and proxy](user-guide.md#turn-it-off), log
+back in and restore the game's usual resolution. A game can remember a
+smaller resolution from a previous run. For the second run, re-enable the
+effect and your chosen proxy setting, then log back in. Compare the same
+scene at the same in-game render scale. Check image quality, pointer
+alignment and coverage of the display alongside frame rates.
 
 ## Measured
 
