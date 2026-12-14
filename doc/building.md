@@ -32,11 +32,20 @@ On Debian and Kubuntu, use `mk-build-deps` from `devscripts` and install
 sudo mk-build-deps --install --remove debian/control
 ```
 
-Other distributions provide the same components under their own package names.
-The CMake package names to look for are `ECM`, `Qt6`, `KF6` (Config,
-CoreAddons, I18n, and KCMUtils for the settings module), `KWin`, `Libdrm` and
-`XCB` (XCB, RANDR and RES). The X11 session proxy also needs `Xwayland` in
-`/usr/bin` or `/usr/local/bin` when the build is configured.
+Other distributions package these dependencies under their own names. Use
+[the project's CMake file](../CMakeLists.txt) to check which components to
+install. They include `ECM`, `Qt6` (Core, Gui, Widgets, DBus and OpenGL),
+`KF6` (Config, CoreAddons, I18n and KCMUtils for the settings module),
+`KWin` (kwineffects), `Libdrm` and `XCB` (XCB, RANDR and RES). The X11 session
+proxy needs `Xwayland` in `/usr/bin` or `/usr/local/bin` at configure time.
+The commands below use Ninja.
+
+With `BUILD_TESTING=ON`, the [session tests](../autotests/sessions.cmake)
+also require a C compiler, Qt Test, Python 3, pkg-config, the Wayland client
+development files, `wayland-protocols` and `wayland-scanner`. For KWin versions
+before 6.7, install the **XCB SHAPE** development files too. To build just the
+plugin and its supporting components, add `-DBUILD_TESTING=OFF` to the CMake
+configure command.
 
 ## Build
 
@@ -77,17 +86,31 @@ directory, which KConfig layers over this one.
 The install prefix defaults to the one KDE Frameworks uses. On Debian that is
 `/usr`, which is also where Qt and KWin look for plugins.
 
-For a custom installation, check the actual paths in
-`build/install_manifest.txt`. Set these variables in the session that starts
-`kwin_wayland`, keeping any existing search paths.
+### Custom install directories
 
-- Add `<plugindir>` to `QT_PLUGIN_PATH`. This is the configured
-  `KDE_INSTALL_PLUGINDIR`, the directory directly above `kwin/effects` in the
-  plugin path.
-- Add `<confdir>` to `XDG_CONFIG_DIRS`. This is `KDE_INSTALL_CONFDIR`, the
+Check the installed paths in `build/install_manifest.txt`. Resolve relative
+CMake directories against `CMAKE_INSTALL_PREFIX` to get absolute paths.
+
+Configure the **login environment before Plasma starts**. Plasma
+[collects its startup scripts](https://github.com/KDE/plasma-workspace/blob/v6.3.6/startkde/startplasma.cpp#L269)
+before it runs them. Changing the search path in a `plasma-workspace/env`
+script is already too late for Plasma to discover the new hook in that login.
+
+- Include `<confdir>` in `XDG_CONFIG_DIRS`. This is `KDE_INSTALL_CONFDIR`, the
   directory containing `kwinupscalerc` and the Plasma session hook tree.
+  Preserve existing entries. If the variable is unset or empty, retain
+  [the default `/etc/xdg`](https://specifications.freedesktop.org/basedir/latest/).
+- Include `<plugindir>` in `QT_PLUGIN_PATH` for the session that starts
+  `kwin_wayland`. This is `KDE_INSTALL_PLUGINDIR`, the directory immediately
+  above `kwin/effects`. Preserve the existing plugin search paths.
 
-Resolve relative install directories against `CMAKE_INSTALL_PREFIX`.
+For example, if the configuration directory is `/opt/upscale/etc/xdg` and
+your login setup reads shell commands before starting Plasma, use
+
+```bash
+export XDG_CONFIG_DIRS="/opt/upscale/etc/xdg:${XDG_CONFIG_DIRS:-/etc/xdg}"
+```
+
 Log out and back in to pick up the session hook, then
 [check that the effect is running](user-guide.md#check-that-the-effect-is-running).
 
