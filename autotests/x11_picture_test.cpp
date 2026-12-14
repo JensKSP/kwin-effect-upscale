@@ -8,6 +8,7 @@
 // game in a mode of its own, which Xwayland's emulation maps the whole frame
 // onto, and a drawable the effect asked to be smaller and presents itself.
 
+#include "configsync.h"
 #include "x11_client.h"
 #include "x11_integration_test.h"
 
@@ -28,7 +29,7 @@ void UpscaleX11IntegrationTest::fitsAnEmulatedModeBetweenBars()
     }
     KConfigGroup entry(KSharedConfig::openConfig(QStringLiteral("kwinupscalerc")), QStringLiteral("Application-test"));
     entry.writeEntry("MethodX11FullScreen", QStringLiteral("Off"));
-    entry.sync();
+    KWin::upscaleSyncConfig(entry);
     X11Client below(false);
     QVERIFY(below.show(QByteArrayLiteral("upscale-x11-below"), QRect(0, 0, 3840, 2160), false));
     configure(true);
@@ -61,7 +62,7 @@ void UpscaleX11IntegrationTest::asksAWholeFactorsShareUnderInteger()
 {
     KConfigGroup entry(KSharedConfig::openConfig(QStringLiteral("kwinupscalerc")), QStringLiteral("Application-test"));
     entry.writeEntry("Geometry", QStringLiteral("Integer"));
-    entry.sync();
+    KWin::upscaleSyncConfig(entry);
     X11Client below(false);
     QVERIFY(below.show(QByteArrayLiteral("upscale-x11-below"), QRect(0, 0, 3840, 2160), false));
     configure(true, Stored::Quality);

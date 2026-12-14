@@ -6,6 +6,7 @@
 
 #include "upscale_config.h"
 
+#include "configsync.h"
 #include "legacysettings.h"
 #include "methodcontrols.h"
 #include "resolutionchoice.h"
@@ -434,7 +435,7 @@ void UpscaleEffectConfig::applySettings()
     // on its own, and until this runs both sides read the same translation.
     KConfigGroup global(UpscaleConfig::self()->config(), QStringLiteral("Effect-upscale"));
     upscaleForgetLegacySettings(global);
-    global.sync();
+    upscaleSyncConfig(global);
 }
 
 void UpscaleEffectConfig::load()

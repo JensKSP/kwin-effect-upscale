@@ -95,6 +95,25 @@ inline UpscaleRegion unlimitedRegion()
 #endif
 }
 
+// Older KWin leaves scissoring to the caller and defaults the clipping flag
+// to false. Check for that flag first, since both APIs accept two arguments.
+template<typename Texture>
+inline void renderUpscaleTexture(Texture *texture, const UpscaleRegion &region, const QSizeF &size)
+{
+    if constexpr (requires { texture->render(region, size, true); }) {
+        const bool clipping = region != unlimitedRegion();
+        if (clipping) {
+            glEnable(GL_SCISSOR_TEST);
+        }
+        texture->render(region, size, clipping);
+        if (clipping) {
+            glDisable(GL_SCISSOR_TEST);
+        }
+    } else {
+        texture->render(region, size);
+    }
+}
+
 // KWin dropped GLShader::isValid() when a failed compile stopped producing a
 // shader at all. That happened on its own schedule, earlier than the effect
 // API change above, so it gets its own question rather than sharing that one's

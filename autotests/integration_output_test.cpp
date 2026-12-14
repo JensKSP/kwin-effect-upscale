@@ -13,6 +13,8 @@
 
 #include "integration_test.h"
 
+#include "configsync.h"
+
 #include <QScopeGuard>
 
 // Switches one output off, or every output back on with -1. The driver does
@@ -22,10 +24,10 @@ void UpscaleIntegrationTest::disableOutput(int index)
     const KSharedConfig::Ptr config = KSharedConfig::openConfig(QStringLiteral("kwinrc"));
     KConfigGroup group(config, QStringLiteral("Effect-upscale-test"));
     group.writeEntry("DisabledOutput", index);
-    group.sync();
+    KWin::upscaleSyncConfig(group);
     const QDBusMessage reply = m_effects.call(QStringLiteral("reconfigureEffect"), QStringLiteral("upscale_test_driver"));
     group.deleteEntry("DisabledOutput");
-    group.sync();
+    KWin::upscaleSyncConfig(group);
     QVERIFY(reply.type() != QDBusMessage::ErrorMessage);
 }
 
@@ -36,10 +38,10 @@ void UpscaleIntegrationTest::setOutputScale(double scale)
     const KSharedConfig::Ptr config = KSharedConfig::openConfig(QStringLiteral("kwinrc"));
     KConfigGroup group(config, QStringLiteral("Effect-upscale-test"));
     group.writeEntry("OutputScale", scale);
-    group.sync();
+    KWin::upscaleSyncConfig(group);
     const QDBusMessage reply = m_effects.call(QStringLiteral("reconfigureEffect"), QStringLiteral("upscale_test_driver"));
     group.deleteEntry("OutputScale");
-    group.sync();
+    KWin::upscaleSyncConfig(group);
     QVERIFY(reply.type() != QDBusMessage::ErrorMessage);
 }
 

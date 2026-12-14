@@ -30,7 +30,10 @@ target_link_libraries(upscale_x11proxy_identity_test PRIVATE upscale_x11_transpo
 kde_target_enable_exceptions(upscale_x11proxy_identity_test PRIVATE)
 add_test(NAME upscale-x11proxy-identity COMMAND upscale_x11proxy_identity_test)
 add_executable(upscale_x11proxy_startup_test x11proxy_startup_test.cpp ../src/x11proxy/startup.cpp)
-target_include_directories(upscale_x11proxy_startup_test PRIVATE ../src/x11proxy)
+target_include_directories(
+    upscale_x11proxy_startup_test
+    PRIVATE ../src/x11proxy ../src/plugins/upscale
+)
 target_link_libraries(upscale_x11proxy_startup_test PRIVATE Qt6::Test KF6::ConfigCore)
 add_test(NAME upscale-x11proxy-startup COMMAND upscale_x11proxy_startup_test)
 
@@ -46,7 +49,10 @@ add_executable(
     ../src/x11proxy/startup.cpp
     ../src/x11proxy/lifecycle.cpp
 )
-target_include_directories(upscale_x11proxy_session_test PRIVATE ../src/x11proxy)
+target_include_directories(
+    upscale_x11proxy_session_test
+    PRIVATE ../src/x11proxy ../src/plugins/upscale
+)
 target_link_libraries(
     upscale_x11proxy_session_test
     PRIVATE upscale_x11_transport Qt6::DBus Qt6::Test KF6::ConfigCore KF6::I18n KF6::CoreAddons
@@ -66,7 +72,10 @@ add_executable(
     ../src/x11proxy/startup.cpp
     ../src/x11proxy/lifecycle.cpp
 )
-target_include_directories(upscale_x11proxy_shutdown_test PRIVATE ../src/x11proxy)
+target_include_directories(
+    upscale_x11proxy_shutdown_test
+    PRIVATE ../src/x11proxy ../src/plugins/upscale
+)
 target_link_libraries(
     upscale_x11proxy_shutdown_test
     PRIVATE upscale_x11_transport Qt6::DBus Qt6::Test KF6::ConfigCore KF6::I18n KF6::CoreAddons
