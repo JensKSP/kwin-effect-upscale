@@ -69,6 +69,10 @@ or [add a different game](doc/user-guide.md#add-a-game).
 
 ### Packages
 
+Only Debian Trixie has been tested on physical hardware. Kubuntu, Fedora,
+openSUSE and Arch have container checks. FreeBSD has been checked in a
+virtual machine and remains untested on physical hardware.
+
 All builds are alpha software. A KWin update requires a matching build.
 [Release assets](https://github.com/JensKSP/kwin-effect-upscale/releases/latest)
 include versioned packages and checksums. The
@@ -134,9 +138,10 @@ responsibility for the result.
 
 ## Licence
 
-[GPL-2.0-or-later](LICENSES/GPL-2.0-or-later.txt) for project code and
-documentation, CC0-1.0 for CI and tool configuration. The third-party shaders
-and KWin's `.clang-format` retain their MIT licence.
-[Third-party notices](doc/third-party-notices.md)
+Project code and documentation use [GPL-2.0-or-later](LICENSES/GPL-2.0-or-later.txt).
+CI workflows use [CC0-1.0](LICENSES/CC0-1.0.txt). Tool configuration varies by
+file. Check the individual SPDX headers and [REUSE annotations](REUSE.toml).
+The [third-party shaders](doc/third-party-notices.md) and KWin's
+`.clang-format` retain their MIT licence.
 
 KWin Upscale is an independent project unaffiliated with KDE.
