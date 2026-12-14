@@ -51,7 +51,10 @@ add_executable(
     wayland_client_popup.cpp
     ${protocol_sources}
 )
-target_include_directories(upscale_integration_test PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
+target_include_directories(
+    upscale_integration_test
+    PRIVATE ${CMAKE_CURRENT_BINARY_DIR} ../src/plugins/upscale
+)
 target_link_libraries(
     upscale_integration_test
     PRIVATE Qt6::Test Qt6::Gui Qt6::DBus KF6::ConfigCore PkgConfig::WAYLAND_CLIENT
@@ -181,6 +184,7 @@ if(KWin_VERSION VERSION_LESS 6.7)
         crash_game.h
         x11_standin_game.h
     )
+    target_include_directories(upscale_x11_integration_test PRIVATE ../src/plugins/upscale)
     # The stand-in game of anUnnamedProgramIsHeldAtItsFirstMapping, which the
     # Wine cases start under a Wine loader's name; see x11_game_standin.cpp.
     target_compile_definitions(

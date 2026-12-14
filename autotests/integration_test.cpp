@@ -6,6 +6,7 @@
 
 #include "integration_test.h"
 
+#include "configsync.h"
 #include "game_entry.h"
 
 // The cases that switch All games on are about a game, so this test's client
@@ -88,7 +89,7 @@ void UpscaleIntegrationTest::configure(bool unlisted, bool sharpening, std::opti
     group.writeEntry("Sharpening", sharpening);
     group.writeEntry("Strength", 50);
     writeResolution(group, resolution ? std::optional<int>(int(*resolution)) : std::nullopt);
-    group.sync();
+    KWin::upscaleSyncConfig(group);
     const QDBusMessage reply = m_effects.call(QStringLiteral("reconfigureEffect"), QStringLiteral("upscale_test_driver"));
     QVERIFY(reply.type() != QDBusMessage::ErrorMessage);
 }
@@ -99,10 +100,10 @@ void UpscaleIntegrationTest::configureColors(bool unsupported)
     KConfigGroup group(config, QStringLiteral("Effect-upscale-test"));
     group.writeEntry("UnsupportedColors", unsupported);
     group.writeEntry("ColorsOnly", true);
-    group.sync();
+    KWin::upscaleSyncConfig(group);
     const QDBusMessage reply = m_effects.call(QStringLiteral("reconfigureEffect"), QStringLiteral("upscale_test_driver"));
     group.writeEntry("ColorsOnly", false);
-    group.sync();
+    KWin::upscaleSyncConfig(group);
     QVERIFY(reply.type() != QDBusMessage::ErrorMessage);
 }
 
@@ -117,7 +118,7 @@ void UpscaleIntegrationTest::configureDisplay(bool enabled, bool statistics, boo
     group.writeEntry("OsdStatistics", statistics);
     group.writeEntry("OsdDeveloper", false);
     group.writeEntry("OsdTimeout", 1);
-    group.sync();
+    KWin::upscaleSyncConfig(group);
     const QDBusMessage reply = m_effects.call(QStringLiteral("reconfigureEffect"), QStringLiteral("upscale_test_driver"));
     QVERIFY(reply.type() != QDBusMessage::ErrorMessage);
 }
@@ -149,7 +150,7 @@ void UpscaleIntegrationTest::configureResolution(bool asking, bool unlisted, std
         }
     }
     writeResolution(group, resolution ? std::optional<int>(int(*resolution)) : std::nullopt);
-    group.sync();
+    KWin::upscaleSyncConfig(group);
     reconfigure();
 }
 
@@ -374,7 +375,7 @@ void UpscaleIntegrationTest::outputPixelPolicy()
     const KSharedConfig::Ptr config = KSharedConfig::openConfig(QStringLiteral("kwinrc"));
     KConfigGroup group(config, QStringLiteral("Effect-upscale"));
     group.writeEntry("MinimumPixels", 128 * 128);
-    group.sync();
+    KWin::upscaleSyncConfig(group);
     const QString rule = QStringLiteral("[Application-test]\nExecutable=.*/upscale_integration_test\n"
                                         "ExecutableMatch=RegularExpression\nMethodWaylandFullScreen=AdvertisedMode\n");
     writeCatalogue(rule); // Inherit the global threshold, including equality.

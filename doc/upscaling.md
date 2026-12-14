@@ -4061,14 +4061,19 @@ permitted source for both. The approval workflow must already exist on the
 default branch when enabling that requirement; otherwise the bootstrap PR
 cannot produce its required status.
 
-PR events and an unprivileged review-event workflow wake a trusted workflow
-that reads current GitHub review metadata. It executes only default-branch code
-and never consumes PR artifacts. Approval of an older commit, a dismissed
-approval or a change request cannot pass. Review-fetch errors leave the status
-pending after invalidation; event delivery or API outages may delay updates.
-Because commit statuses are shared by PRs with the same head commit, all open
-PRs sharing that commit must have approval. The workflow can be dispatched
-manually to refresh statuses after an outage.
+The **Review event** workflow listens for pull request and review changes.
+It requests no token permissions and runs a single no-op step. When that
+workflow completes, **Review approval** checks out the default branch and
+reads the current pull requests and reviews directly from GitHub. It ignores
+the signal's conclusion and consumes no PR code or artifacts.
+
+Approval of an older commit, a dismissed approval or a change request cannot
+pass. Review-fetch errors leave the status pending after invalidation. All
+open PRs sharing a head commit must have approval because the commit status
+is shared. GitHub can delay the signal for fork approval or skip a
+[`pull_request` event during a merge conflict](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request).
+After a missed event or outage, manually dispatch **Review approval** on the
+default branch to refresh the statuses.
 
 The public repository protects `master`: changes go through pull requests,
 the branch must be up to date with a passing GitHub Actions `Quality gate`,

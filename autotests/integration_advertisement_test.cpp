@@ -10,6 +10,7 @@
 
 #include "integration_test.h"
 
+#include "configsync.h"
 #include "game_entry.h"
 
 #include <QDebug>
@@ -86,7 +87,7 @@ void UpscaleIntegrationTest::asksApplicationsForASmallerImage()
         KConfigGroup group(KSharedConfig::openConfig(QStringLiteral("kwinrc")), QStringLiteral("Effect-upscale"));
         group.writeEntry("UnlistedApplications", true);
         group.deleteEntry("MethodWaylandFullScreen");
-        group.sync();
+        KWin::upscaleSyncConfig(group);
         reconfigure();
         WaylandClient unlisted;
         QVERIFY(unlisted.initialize());
@@ -328,7 +329,7 @@ void UpscaleIntegrationTest::anAdvertisementThatDidNotReachFallsBackToTheSurface
     KConfigGroup global(config, QStringLiteral("Effect-upscale"));
     const int threshold = global.readEntry("MinimumPixels", 0);
     global.writeEntry("MinimumPixels", 0);
-    global.sync();
+    KWin::upscaleSyncConfig(global);
     writeCatalogue(QString());
     configureResolution(true, true, Stored::Quality);
     {
@@ -344,7 +345,7 @@ void UpscaleIntegrationTest::anAdvertisementThatDidNotReachFallsBackToTheSurface
                      qPrintable(status()));
     }
     global.writeEntry("MinimumPixels", threshold);
-    global.sync();
+    KWin::upscaleSyncConfig(global);
     configureResolution(true, false, {});
     m_effects.call(QStringLiteral("unloadEffect"), QStringLiteral("upscale_test_driver"));
 }

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jens Koehler <kwin-effect-upscale@koehler-speyer.de>
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "x11proxy_session_test.h"
+#include "configsync.h"
 #include "session.h"
 #include "startup.h"
 #include "x11proxy_session_fixture.h"
@@ -244,7 +245,7 @@ int main(int argc, char **argv)
     const KSharedConfig::Ptr config = KSharedConfig::openConfig(QStringLiteral("kwinrc"));
     KConfigGroup(config, QStringLiteral("Plugins")).writeEntry("upscaleEnabled", true);
     KConfigGroup(config, QStringLiteral("Effect-upscale")).writeEntry("X11Proxy", true);
-    config->sync();
+    KWin::upscaleSyncConfig(*config);
     ProxySessionTest test;
     return QTest::qExec(&test, argc, argv);
 }

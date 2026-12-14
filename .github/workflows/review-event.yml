@@ -4,11 +4,13 @@
 name: Review event
 
 on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, edited]
   pull_request_review:
     types: [submitted, edited, dismissed]
 
-# Fork reviews only receive a read-only token. This workflow is an event signal,
-# never the authority for approval and never a consumer of PR code or artifacts.
+# Signal PR and review changes without checking out code or passing data.
+# Review approval runs from the default branch and reads GitHub directly.
 permissions: {}
 
 jobs:
