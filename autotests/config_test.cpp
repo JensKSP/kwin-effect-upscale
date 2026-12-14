@@ -5,6 +5,7 @@
 */
 
 #include "buildtype.h"
+#include "configsync.h"
 #include "placement.h"
 #include "resolution.h"
 #include "resolutionchoice.h"
@@ -340,7 +341,7 @@ void UpscaleConfigTest::displayDefaults()
         group.writeEntry("OsdPosition", int(KWin::UpscaleCorner::TopLeft));
         group.writeEntry("Preset", 5);
         group.writeEntry("UnknownApplications", true);
-        group.sync();
+        KWin::upscaleSyncConfig(group);
     }
     module.load();
     QCOMPARE(position->currentIndex(), int(KWin::UpscaleCorner::TopLeft));

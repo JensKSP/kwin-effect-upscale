@@ -7,6 +7,7 @@
 // signals, so that they are sent to it and not to the test, and in this one
 // for counting its descriptors.
 
+#include "configsync.h"
 #include "session.h"
 #include "x11proxy_session_fixture.h"
 #include <KConfigGroup>
@@ -167,6 +168,9 @@ pid_t ProxyShutdownTest::startSession(QProcess &session, const QString &name, bo
 {
     m_path = QFile::encodeName(m_directory.filePath(name));
     QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+    // The test reads the server PID from stderr even when Qt would send
+    // the session's log to the system journal.
+    environment.insert(QStringLiteral("QT_FORCE_STDERR_LOGGING"), QStringLiteral("1"));
     if (serverIgnoresTermination) {
         environment.insert(QStringLiteral("UPSCALE_TEST_SERVER_IGNORES_TERM"), QStringLiteral("1"));
     }
@@ -329,7 +333,7 @@ int main(int argc, char **argv)
     const KSharedConfig::Ptr config = KSharedConfig::openConfig(QStringLiteral("kwinrc"));
     KConfigGroup(config, QStringLiteral("Plugins")).writeEntry("upscaleEnabled", true);
     KConfigGroup(config, QStringLiteral("Effect-upscale")).writeEntry("X11Proxy", true);
-    config->sync();
+    KWin::upscaleSyncConfig(*config);
     ProxyShutdownTest test;
     return QTest::qExec(&test, argc, argv);
 }

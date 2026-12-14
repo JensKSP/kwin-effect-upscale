@@ -116,16 +116,9 @@ void UpscaleScaler::draw(GLShader *shader, GLTexture *texture, const RenderViewp
     matrix.translate(float(std::round(destination.x() * viewport.scale())), float(std::round(destination.y() * viewport.scale())));
     shader->setUniform(GLShader::Mat4Uniform::ModelViewProjectionMatrix, matrix);
     shader->setUniform(GLShader::IntUniform::Sampler, 0);
-    const bool clipping = region != unlimitedRegion();
-    if (clipping) {
-        glEnable(GL_SCISSOR_TEST);
-    }
     texture->bind();
-    texture->render(region, destination.size() * viewport.scale(), clipping);
+    renderUpscaleTexture(texture, region, destination.size() * viewport.scale());
     texture->unbind();
-    if (clipping) {
-        glDisable(GL_SCISSOR_TEST);
-    }
 }
 
 bool UpscaleScaler::render(const RenderTarget &target, const RenderViewport &viewport, SurfaceItem *picture,
