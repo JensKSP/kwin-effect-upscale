@@ -100,18 +100,15 @@ def last_base_change(events: list[Event]) -> str:
     return max(changes, default="")
 
 
-def submission(review: Review) -> tuple[str, int]:
-    """Order reviews by when they were given; GitHub numbers them when they are begun."""
-    return review["submitted_at"], review["id"]
-
-
 def coderabbit_verdict(reviews: list[Review], head: str, since: str) -> bool | None:
     """Return the bot's decision on this head, or None when none stands.
 
     Only this head's decisions count: a review of an older commit can arrive
     late, and must not hide an objection to the current one. Neither may a
     dismissal hide an earlier objection that was never dismissed itself. An
-    approval counts only when given after since, the last change of base.
+    approval counts only when given after since, the last change of base, and
+    later than anything else: GitHub numbers reviews when they are begun and
+    times them by the second, so neither says which of two in one came last.
     """
     decisions = [
         review
@@ -124,7 +121,8 @@ def coderabbit_verdict(reviews: list[Review], head: str, since: str) -> bool | N
     ]
     if not decisions:
         return None
-    if max(decisions, key=submission)["state"] == "APPROVED":
+    last = max(review["submitted_at"] for review in decisions)
+    if {review["state"] for review in decisions if review["submitted_at"] == last} == {"APPROVED"}:
         return True
     objects = any(review["state"] == "CHANGES_REQUESTED" for review in decisions)
     return False if objects else None
@@ -164,21 +162,22 @@ def substitute_verdicts(reviews: list[Review], head: str, since: str) -> set[boo
     It has to be a comment. GitHub counts an approval from the owner's account
     as the owner's own review, which no agent may give in his name. A reviewer's
     later note replaces only its own earlier one, so that the other model cannot
-    clear an objection. An approval counts only when given after since.
+    clear an objection. An approval counts only when given after since, and not
+    within the same second as an objection.
     """
     notes = [
-        review
+        (review["submitted_at"], *note_verdict(review["body"]))
         for review in reviews
         if review["user"]["id"] == OWNER_ID
         and review["state"] == "COMMENTED"
         and review["commit_id"] == head
         and review["body"].startswith(f"{SUBSTITUTE}:")
     ]
-    decisions: dict[str, bool] = {}
-    for review in sorted(notes, key=submission):
-        reviewer, verdict = note_verdict(review["body"])
-        if verdict is False or (verdict and review["submitted_at"] > since):
-            decisions[reviewer] = verdict
+    decisions = {
+        reviewer: verdict
+        for submitted, reviewer, verdict in sorted(notes, key=lambda note: (note[0], not note[2]))
+        if verdict is False or (verdict and submitted > since)
+    }
     return set(decisions.values())
 
 
