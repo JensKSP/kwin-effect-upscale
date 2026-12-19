@@ -32,7 +32,8 @@ public:
     // toolkit was written against, and the first one has no scale event.
     explicit WaylandClient(uint32_t outputVersion = 2, bool fractionalScale = true);
     ~WaylandClient();
-    bool initialize(bool fullscreen = true);
+    /** Connects and opens the window, fullscreen on that output or, unnamed, where KWin chooses. */
+    bool initialize(bool fullscreen = true, int output = -1);
     bool show(const QSize &size, bool opaque = true);
     void commit();
     /** Asks for fullscreen, on that output where one is named, or to leave it. */

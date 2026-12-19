@@ -8,6 +8,7 @@ import json
 import os
 import shlex
 import subprocess
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -42,6 +43,54 @@ def verify_download(tag: str, directory: Path) -> None:
             raise ValueError(message)
 
 
+def outdated_workflows(repository: str, commit: str) -> list[str]:
+    """Name the commit's workflow files that the default branch does not hold alike.
+
+    GitHub refuses to create or update a release of such a commit unless the
+    token may change workflows, which a workflow's own token never may. A file
+    that only the default branch holds does not count.
+    """
+    directory = f"repos/{repository}/contents/.github/workflows"
+    query = ".[] | [.name, .sha] | @json"
+    built = run("gh", "api", f"{directory}?ref={commit}", "--jq", query)
+    current = run("gh", "api", directory, "--jq", query)
+    differing = set(built.splitlines()) - set(current.splitlines())
+    return sorted(json.loads(line)[0] for line in differing)
+
+
+def refusal(files: list[str], commit: str, *, nightly: bool) -> str:
+    """Say why GitHub refuses the release, and what becomes of it."""
+    outcome = (
+        "Nothing already published has changed; the next nightly builds the new head."
+        if nightly
+        else "Publish it with a token that may change workflows."
+    )
+    return (
+        f"Not published: {commit} and the default branch differ in {', '.join(files)}, "
+        "and GitHub then refuses a release made with a workflow's token. " + outcome
+    )
+
+
+# The two answers GitHub documents for a token that may not change workflows.
+# The status 403 alone would not do: exceeding a rate limit has it as well.
+REFUSED = ("Resource not accessible by integration", "HTTP 404")
+
+
+def change(repository: str, commit: str, *command: str, nightly: bool) -> None:
+    """Create or edit a release, and explain a refusal over workflow files."""
+    try:
+        subprocess.run(command, check=True, capture_output=True, text=True)
+    except subprocess.CalledProcessError as error:
+        # GitHub's own words come first. Any other error is theirs alone to
+        # explain, whatever has changed on the default branch.
+        print(error.stderr, end="", file=sys.stderr, flush=True)
+        if any(answer in error.stderr for answer in REFUSED):
+            files = outdated_workflows(repository, commit)
+            if files:
+                raise SystemExit(refusal(files, commit, nightly=nightly)) from error
+        raise
+
+
 def promote(repository: str, release_id: int, tag: str, commit: str) -> None:
     """Retry the idempotent final update and report a precise recovery command."""
     # Address the release by ID: a successful update with a lost response has
@@ -67,6 +116,8 @@ def promote(repository: str, release_id: int, tag: str, commit: str) -> None:
             if attempt == attempts - 1:
                 message = (
                     "Release promotion failed after three attempts. "
+                    "If a workflow file changed on the default branch meanwhile, "
+                    "only a token that may change workflows can promote it. "
                     "The assets were verified; retry promotion with: " + shlex.join(command)
                 )
                 raise RuntimeError(message) from error
@@ -236,7 +287,7 @@ def main() -> None:
             command.extend(["--prerelease", "--notes", f"Development build from commit {commit}."])
         else:
             command.extend(["--verify-tag", "--generate-notes"])
-        run(*command)
+        change(repository, commit, *command, nightly=nightly)
     run(
         "gh",
         "release",
@@ -259,11 +310,22 @@ def main() -> None:
         with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False) as notes:
             notes.write(guide + ("\n\n" + body if body else "\n"))
             written = notes.name
-        run("gh", "release", "edit", draft, "--notes-file", written)
-        Path(written).unlink()
+        edit = ("gh", "release", "edit", draft, "--notes-file", written)
+        try:
+            change(repository, commit, *edit, nightly=nightly)
+        finally:
+            Path(written).unlink()
     # The old nightly remains downloadable until the replacement's assets have
     # been uploaded and checked. A failure before here leaves it untouched.
     if nightly and tag in releases:
+        # The promotion below is refused like the creation above, and a merge
+        # during the upload must not cost the nightly that is still published.
+        # One in the moment after this check still does: the old release has
+        # to go before its tag is free, and GitHub offers no exchange of the
+        # two. The promotion's error then says how to publish the draft.
+        files = outdated_workflows(repository, commit)
+        if files:
+            raise SystemExit(refusal(files, commit, nightly=nightly))
         run("gh", "release", "delete", tag, "--cleanup-tag", "--yes")
     promote(repository, release_id, tag, commit)
 

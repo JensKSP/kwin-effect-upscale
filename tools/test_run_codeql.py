@@ -60,6 +60,52 @@ class ExtractionTest(unittest.TestCase):
                 self.assertIn("--source-root=.", command)
 
 
+class RepeatedScanTest(unittest.TestCase):
+    """A second scan in the same checkout covers as much as the first."""
+
+    def scan(self, language: str, output: Path, left: Path) -> list[bool]:
+        """Scan with a stand-in for CodeQL that notes whether `left` still exists."""
+        present: list[bool] = []
+
+        def record(command: list[str]) -> None:
+            present.append(left.exists())
+            for argument in command:
+                if argument.startswith("--output="):
+                    Path(argument.removeprefix("--output=")).write_text('{"runs": []}')
+
+        scan = SCANNER["scan"]
+        self.commands = present
+        with mock.patch.dict(scan.__globals__, {"run": record}):
+            scan("codeql", (language,), SUITES[0], output)
+        return present
+
+    def test_cpp_is_compiled_afresh(self) -> None:
+        """Objects an earlier scan left would hide their sources from CodeQL."""
+        with tempfile.TemporaryDirectory() as directory:
+            left = Path(directory) / "c-cpp-build" / "upscale.cpp.o"
+            left.parent.mkdir()
+            left.touch()
+            self.assertEqual(self.scan("c-cpp", Path(directory), left), [False, False])
+
+    def test_build_that_cannot_be_removed_ends_the_scan(self) -> None:
+        """Scanning on would report the files it skipped as clean."""
+        with tempfile.TemporaryDirectory() as directory:
+            built = Path(directory) / "elsewhere"
+            built.mkdir()
+            (Path(directory) / "c-cpp-build").symlink_to(built)
+            with self.assertRaises(OSError):
+                self.scan("c-cpp", Path(directory), built)
+            self.assertEqual(self.commands, [])
+
+    def test_other_languages_remove_nothing(self) -> None:
+        """They build nothing, so a directory of that name is not theirs."""
+        for language in ("python", "actions"):
+            with self.subTest(language=language), tempfile.TemporaryDirectory() as directory:
+                left = Path(directory) / f"{language}-build"
+                left.mkdir()
+                self.assertEqual(self.scan(language, Path(directory), left), [True, True])
+
+
 class PathFilterTest(unittest.TestCase):
     """A scan of this repository must not become a scan of its own tools."""
 

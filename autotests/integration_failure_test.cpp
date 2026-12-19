@@ -79,7 +79,9 @@ void UpscaleIntegrationTest::drawsOnAnotherOutputWhatItCannotDrawOnTheFirst()
     const QString refused = QStringLiteral("color handling is not supported");
     {
         WaylandClient game;
-        QVERIFY(game.initialize());
+        // On the first output, the one whose colours the driver refuses: left
+        // to KWin, the window may open on the other and never be refused.
+        QVERIFY(game.initialize(true, 0));
         QSocketNotifier notifier(game.descriptor(), QSocketNotifier::Read);
         connect(&notifier, &QSocketNotifier::activated, this, [&game]() {
             game.dispatch();
