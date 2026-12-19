@@ -5,7 +5,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
 
 # Contributing
 
-The effect is experimental. Nested GPU tests have processed real-game buffers,
+The effect is in beta. Nested GPU tests have processed real-game buffers,
 but full physical-display acceptance remains open. Read the [current state](README.md#current-state) before testing it.
 Reports, documentation improvements and patches are welcome through
 [GitHub issues and pull requests](https://github.com/JensKSP/kwin-effect-upscale).

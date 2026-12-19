@@ -21,7 +21,7 @@ usual display mode.
 [Developer handbook](doc/upscaling.md)
 
 > [!IMPORTANT]
-> **Working alpha.** This independent project runs inside your desktop session.
+> **Beta.** This independent project runs inside your desktop session.
 > Debian Trixie is the only distribution tested on physical hardware so far.
 > The package enables both the effect and an experimental
 > [X11 session proxy](doc/user-guide.md#games-running-through-xwayland) by
@@ -73,7 +73,8 @@ Only Debian Trixie has been tested on physical hardware. Kubuntu, Fedora,
 openSUSE and Arch have container checks. FreeBSD has been checked in a
 virtual machine and remains untested on physical hardware.
 
-All builds are alpha software. A KWin update requires a matching build.
+The project is in beta; release 0.4.0 was still published as an alpha. A KWin
+update requires a matching build.
 [Release assets](https://github.com/JensKSP/kwin-effect-upscale/releases/latest)
 include versioned packages and checksums. The
 [nightly](https://github.com/JensKSP/kwin-effect-upscale/releases/tag/nightly)
