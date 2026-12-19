@@ -5,9 +5,12 @@
 import copy
 import json
 import unittest
+from pathlib import Path
 
 from ci_scope import BUILD_MODES, DOCS_MODES, FULL_MODES
 from quality_gate import passed
+
+WORKFLOW = Path(__file__).resolve().parents[1] / ".github/workflows/ci.yml"
 
 
 def results(
@@ -25,7 +28,7 @@ def results(
                 "modes": json.dumps(modes),
             },
         },
-        "checks": {"result": "success"},
+        "checks": {"result": "success", "outputs": dict.fromkeys(modes, "passed")},
         "instrumentation": {"result": "success" if build else "skipped"},
         "arm64": {"result": "success" if build else "skipped"},
         "package": {"result": "success" if packaging else "skipped"},
@@ -71,6 +74,25 @@ class QualityGateTest(unittest.TestCase):
         reduced = results(build=True, packaging=False, modes=BUILD_MODES)
         self.assertTrue(passed(reduced, pull_request=True))
         self.assertFalse(passed(reduced, pull_request=False))
+
+    def test_every_check_job_says_it_passed(self) -> None:
+        """GitHub has called a matrix a success whose job no runner ever took."""
+        for build, modes in ((True, FULL_MODES), (False, DOCS_MODES)):
+            for silent in modes:
+                for word in (None, "", "failed"):
+                    with self.subTest(silent=silent, word=word):
+                        actual = results(build=build, packaging=False)
+                        reports = {mode: "passed" for mode in modes if mode != silent}
+                        if word is not None:
+                            reports[silent] = word
+                        actual["checks"]["outputs"] = reports
+                        self.assertFalse(passed(actual, pull_request=True))
+
+    def test_the_workflow_passes_every_word_on(self) -> None:
+        """A mode without an output of its own could never satisfy the gate."""
+        workflow = WORKFLOW.read_text()
+        for mode in (*DOCS_MODES, *FULL_MODES):
+            self.assertIn(f"      {mode}: ${{{{ steps.passed.outputs.{mode} }}}}\n", workflow)
 
     def test_missing_or_invalid_scope(self) -> None:
         """A missing scope cannot grant permission to skip the expensive jobs."""
