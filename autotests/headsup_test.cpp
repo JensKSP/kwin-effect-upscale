@@ -90,7 +90,9 @@ void UpscaleHeadsUpTest::distinguishesBypassFromNative()
     snapshot.scaling = false;
     snapshot.refusal = UpscaleRefusal::TransformedPass;
     const QString bypass = upscaleHeadsUp(snapshot);
-    QVERIFY2(bypass.contains(QStringLiteral("FSR off")), qPrintable(bypass));
+    QVERIFY2(bypass.contains(QStringLiteral("FSR 1 off")), qPrintable(bypass));
+    snapshot.filter = UpscaleFilter::Nis;
+    QVERIFY(upscaleHeadsUp(snapshot).contains(QStringLiteral("NVIDIA Image Scaling off")));
     QVERIFY(bypass.contains(QStringLiteral("720p → 4K")));
     QVERIFY(!bypass.contains(QStringLiteral("native")));
 

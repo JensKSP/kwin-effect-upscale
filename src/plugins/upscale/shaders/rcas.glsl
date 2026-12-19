@@ -23,7 +23,8 @@
 
 // FP32 RCAS from AMD FSR 1 v1.20210629, with vector arithmetic and
 // explicit guards for constant black/white. Strength multiplies the lobe;
-// zero is handled by bypassing this pass in the renderer.
+// zero is handled by bypassing this pass in the renderer. On the working
+// encoding, the result is also held to the brightest pixel it read.
 vec3 rcas(ivec2 pixel)
 {
     vec3 b = loadPixel(pixel + ivec2(0, -1));
@@ -37,5 +38,13 @@ vec3 rcas(ivec2 pixel)
     vec3 hitMaximum = (1.0 - max(maximum, e)) / min(4.0 * minimum - 4.0, vec3(-1e-20));
     vec3 lobes = max(-hitMinimum, hitMaximum);
     float lobe = max(-0.1875, min(max(lobes.r, max(lobes.g, lobes.b)), 0.0)) * strength;
-    return (lobe * (b + d + f + h) + e) / (4.0 * lobe + 1.0);
+    vec3 sharpened = (lobe * (b + d + f + h) + e) / (4.0 * lobe + 1.0);
+#ifdef UPSCALE_DIRECT
+    return sharpened;
+#else
+    // AMD's limiter lets a pixel reach one, which is as bright as a display
+    // gets. In the working encoding one is light without end, so a small bright
+    // detail would come out as a highlight nothing in the picture has.
+    return min(sharpened, max(maximum, e));
+#endif
 }

@@ -38,7 +38,8 @@
 // the PQ luma weights, NIS_HDR_MODE_PQ, and its output is clamped to zero to
 // one as NIS_CLAMP_OUTPUT does; a linear destination is NIS_HDR_MODE_LINEAR on
 // values decoded to NVIDIA's unit of 80 nits, unclamped, with its luma kept
-// from going negative before the square root.
+// from going negative before the square root, and with the correction of the
+// colour bounded where a channel is negative.
 
 uniform sampler2D sampler;
 uniform vec2 inputSize;
@@ -354,7 +355,13 @@ void main()
     const float kLinearEps = 1e-4;
     const float kNorm = 1.0 / kHDRCompressionFactor;
     float opYN = max(opY, 0.0) * kNorm;
-    float corr = (opYN * opYN + kLinearEps) / (max(getYLinear(op), 0.0) + kLinearEps);
+    // NVIDIA divides by the colour's own luma. Where a negative channel cancels
+    // the others in it, or a negative texel the one beside it, next to nothing
+    // is left to divide by, and the ratio multiplies whatever channel is left.
+    // The luma of the magnitudes that went into the colour cannot vanish under
+    // it, and is the same number, hence NVIDIA's ratio, where none is negative.
+    vec3 magnitude = mix(mix(abs(c00), abs(c10), fraction.x), mix(abs(c01), abs(c11), fraction.x), fraction.y);
+    float corr = 1.0 + (opYN * opYN - max(getYLinear(op), 0.0)) / (getYLinear(magnitude) + kLinearEps);
     fragColor = vec4(toDestination(op * corr * 80.0 / referenceLuminance), 1.0);
 #endif
 }

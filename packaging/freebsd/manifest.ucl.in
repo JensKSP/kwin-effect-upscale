@@ -15,9 +15,10 @@ comment: "KWin effect that upscales fullscreen windows"
 maintainer: kwin-effect-upscale@koehler-speyer.de
 www: https://github.com/JensKSP/kwin-effect-upscale
 prefix: /usr/local
-# Both apply: the effect is GPL, the FSR 1 shaders it carries are MIT.
+# All apply: the effect is GPL, the FSR 1 and NIS shaders it carries are MIT
+# and the Snapdragon GSR one is BSD.
 licenselogic: multi
-licenses: [GPLv2+, MIT]
+licenses: [GPLv2+, MIT, BSD3CLAUSE]
 desc: <<EOD
 A KWin effect for windows that render below the resolution of the output they
 cover, for example a game or a video player running at a lower resolution on a

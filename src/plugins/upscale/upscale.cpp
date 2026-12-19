@@ -163,9 +163,6 @@ void UpscaleEffect::releaseWhatTheGameLeftBehind()
     if (candidate()) {
         return;
     }
-    // A window that was refused for its colours is remembered by pointer. The
-    // pointer is cleared when the window dies; the entry is not.
-    m_unsupportedColors.removeAll(nullptr);
     if (m_scaler) {
         // Two textures and their framebuffers at the game's resolution, which
         // is tens of megabytes of video memory at 4K. Nothing on any screen
@@ -181,6 +178,7 @@ void UpscaleEffect::watchWindow(EffectWindow *window)
     connect(window, &QObject::destroyed, this, [this, window]() {
         m_renderedInputs.remove(window);
         m_passRefusals.remove(window);
+        forgetUnsupportedColors();
     });
     if (Window *internal = window->window()) {
         // An application ID can arrive after its window does, and an X11
@@ -233,6 +231,7 @@ void UpscaleEffect::reconfigure(ReconfigureFlags flags)
     m_frame.valid = false;
     m_renderedInputs.clear();
     m_unsupportedColors.clear();
+    m_refusedFilters.clear();
     m_passRefusals.clear();
     effects->makeOpenGLContextCurrent();
     // Read once, where a context is guaranteed current: the settings page asks
@@ -337,9 +336,7 @@ void UpscaleEffect::watchOutput(UpscaleOutput *output)
     const auto changed = [this, output]() {
         // Colour refusal is valid only for the output configuration that was
         // painted. Retry on a real change, never by repainting in a loop.
-        m_unsupportedColors.removeIf([output](const QPointer<EffectWindow> &window) {
-            return !window || window->screen() == output;
-        });
+        forgetUnsupportedColors(output);
         m_frame.valid = false;
         effects->addRepaintFull();
     };
@@ -413,9 +410,9 @@ EffectWindow *UpscaleEffect::findCandidate(UpscaleRefusal *refusal, UpscaleOutpu
         // window the user is looking at is not. Asking costs one more pass
         // over the conditions and happens only for a caller that wants it.
         EffectWindow *active = effects->activeWindow();
-        return refuse(active && active->screen() == output ? windowRefusal(active) : UpscaleRefusal::NoWindow);
+        return refuse(active && active->screen() == output ? refusalOf(active) : UpscaleRefusal::NoWindow);
     }
-    if (m_unsupportedColors.contains(selected)) {
+    if (colorsRefused(selected)) {
         return refuse(UpscaleRefusal::UnsupportedColors);
     }
     if (refusal) {
@@ -467,15 +464,7 @@ UpscalePaintResult UpscaleEffect::drawWindow(const RenderTarget &target, const R
     }
     if (canRender && window == candidate(nullptr, m_inPaint ? m_paintOutput : window->screen())) {
         if (!supportsUpscaleColors(targetColors(target))) {
-            // Unlike the conditions above, this one follows the output's
-            // colour setup and will hold for every frame of this window.
-            // Remembering it takes the effect out of the active set, so the
-            // output is not held in composition for a frame that will be
-            // handed back to KWin anyway. Other windows remain independent.
-            m_unsupportedColors.removeAll(nullptr);
-            m_unsupportedColors.append(window);
-            m_frame.valid = false;
-            effects->addRepaintFull();
+            rememberUnsupportedColors(window);
         } else if (const UpscaleRefusal pass = rememberPassRefusal(window, passRefusal(target, viewport, window, mask, data));
                    pass == UpscaleRefusal::None) {
             if (!m_scaler) {
@@ -493,7 +482,8 @@ UpscalePaintResult UpscaleEffect::drawWindow(const RenderTarget &target, const R
             const double pixels = window->screen()->scale();
             const UpscaleRectF destination(frame.x() + (picture.x / pixels), frame.y() + (picture.y / pixels), picture.width / pixels,
                                            picture.height / pixels);
-            const UpscaleFilter filter = upscaleDrawnFilter(m_frame.settings.filter(), picture);
+            const UpscaleFilter chosen = upscaleDrawnFilter(m_frame.settings.filter(), picture);
+            const UpscaleFilter filter = m_scaler->available(chosen, m_frame.settings.sharpening());
             const UpscaleDrawing drawing{
                 .destination = destination,
                 .strength = upscaleDrawnSharpening(filter, m_frame.settings.sharpening()),
@@ -502,20 +492,14 @@ UpscalePaintResult UpscaleEffect::drawWindow(const RenderTarget &target, const R
             };
             SurfaceItem *pictured = upscalePictureSurface(window);
             if (!m_failed && m_scaler->render(target, viewport, pictured, window->windowItem()->surfaceItem(), drawing, clip)) {
-                m_renderedInputs.insert(window, upscaleSuppliedSize(pictured));
+                rememberRendered(window, {upscaleSuppliedSize(pictured), chosen, filter, drawing.strength});
 #if UPSCALE_RENDER_DEVICE_API
                 return true;
 #else
                 return;
 #endif
             }
-            // A failed allocation or shader must not leave a blank frame or
-            // keep blocking scanout. Retry only after a reconfiguration.
-            qCWarning(KWIN_UPSCALE, "shader, texture or framebuffer failure; using normal rendering until reconfiguration");
-            m_failed = true;
-            m_frame.valid = false;
-            m_scaler.reset();
-            effects->addRepaintFull();
+            rememberFailure();
         }
     }
     // A pass of another output the window reaches into, as one drawn over its

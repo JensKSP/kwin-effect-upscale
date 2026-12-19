@@ -15,6 +15,8 @@
 #include <QSize>
 #include <QString>
 
+#include <optional>
+
 namespace KWin
 {
 
@@ -125,6 +127,9 @@ struct UpscaleSnapshot
     // Processing
     QString format;
     bool failed = false;
+    // The chosen filter, where the driver refuses a program it needs and
+    // nearest neighbour drew instead.
+    std::optional<UpscaleFilter> refusedFilter;
 
     // The orientation of the frame being painted, as an OutputTransform kind,
     // and negative outside a paint pass. Reported because it decides whether a

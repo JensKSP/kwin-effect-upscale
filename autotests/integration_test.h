@@ -58,6 +58,8 @@ private Q_SLOTS:
     void autoResizesAClientThatIgnoresScale();
     void autoConfiguresAnIntegerClientBeforeItsFirstBuffer_data();
     void autoConfiguresAnIntegerClientBeforeItsFirstBuffer();
+    void givesBackTheSizeOfAWindowItCannotDraw();
+    void drawsOnAnotherOutputWhatItCannotDrawOnTheFirst();
 
 private:
     // The global resolution as kwinrc stores it. Spelled out here rather than

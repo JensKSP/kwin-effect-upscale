@@ -102,7 +102,7 @@ bool UpscaleEffect::autoWaiting() const
     const QList<UpscaleOutput *> outputs = effects->screens();
     return std::ranges::any_of(outputs, [this](UpscaleOutput *output) {
         EffectWindow *window = upscaleWindowAwaitingBuffer(output);
-        if (!window || !window->isWaylandClient() || m_waylandScale->known(window->window())) {
+        if (!window || !window->isWaylandClient() || cannotDraw(window) || m_waylandScale->known(window->window())) {
             return false;
         }
         const UpscaleApplication *claimed = upscaleApplicationForWindow(window->window());
@@ -118,6 +118,10 @@ void UpscaleEffect::askForSmallerBuffer(UpscaleOutput *output, EffectWindow *can
                                         const UpscaleApplication *claimed)
 {
     EffectWindow *window = candidate ? candidate : upscaleWindowAwaitingBuffer(output);
+    if (window && cannotDraw(window)) {
+        // A smaller buffer would only be a smaller picture.
+        window = nullptr;
+    }
     m_waylandScale->releaseOthers(output, window);
     if (!window || !window->isWaylandClient()) {
         return;

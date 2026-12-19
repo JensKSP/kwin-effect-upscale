@@ -338,10 +338,10 @@ void WaylandClient::commit()
     wl_display_flush(m_display);
 }
 
-void WaylandClient::fullscreen(bool enabled)
+void WaylandClient::fullscreen(bool enabled, int output)
 {
     if (enabled) {
-        xdg_toplevel_set_fullscreen(m_toplevel, nullptr);
+        xdg_toplevel_set_fullscreen(m_toplevel, offered(output) ? m_outputs.at(output)->proxy : nullptr);
     } else {
         xdg_toplevel_unset_fullscreen(m_toplevel);
     }

@@ -108,7 +108,7 @@ FSR 1      1440p → 4K      67%      Wayland
 | `1440p → 4K` | The game supplied 2560 × 1440 pixels for a 3840 × 2160 output. A red input size indicates a mismatch with the request. |
 | `67%` | The game's buffer width as a share of the output width. At this scale, a matching aspect ratio gives about 44% of the pixels. |
 | `4K native` | The game supplied an image the size of the output. |
-| `FSR off` | The effect bypassed scaling. Check the supplied size and developer information. |
+| `FSR 1 off` | The effect bypassed scaling with the chosen filter. Check the supplied size and developer information. |
 | `Wayland` or `X11` | The path to KWin. Steam games can use either one. |
 | `FPS` and `1% low` | The presentation rate and a measure of the slowest frames. A dash means a measurement is unavailable. |
 | `ms/f` | The interval between the game's buffer updates, in milliseconds. |

@@ -43,6 +43,7 @@ add_executable(
     integration_advertisement_test.cpp
     integration_output_test.cpp
     integration_crash_test.cpp
+    integration_failure_test.cpp
     integration_logging_test.cpp
     integration_picture_test.cpp
     crash_game.h
@@ -90,6 +91,7 @@ if(KWin_VERSION VERSION_LESS 6.7)
         ../src/plugins/upscale/snapshot_headsup.cpp
         ../src/plugins/upscale/snapshot_metrics.cpp
         ../src/plugins/upscale/upscale.cpp
+        ../src/plugins/upscale/upscale_failure.cpp
         ../src/plugins/upscale/upscale_over.cpp
         ../src/plugins/upscale/upscale_display.cpp
         ../src/plugins/upscale/autorequest.cpp
@@ -152,7 +154,7 @@ if(KWin_VERSION VERSION_LESS 6.7)
             $<TARGET_FILE:upscale_integration_test> --scale=2 --outputs=2
             anOutputThatGoesAwayWhileAdvertised aProgramThatExitsBeforeRestoration
             anOutputVersionWithoutScaleIsLeftAlone aSurfaceScaleFollowsTheOutputScale
-            drawsAWindowOfTheToldPixelsOverItsOutput
+            drawsAWindowOfTheToldPixelsOverItsOutput drawsOnAnotherOutputWhatItCannotDrawOnTheFirst
     )
     set_tests_properties(upscale-integration-outputs PROPERTIES TIMEOUT 900 RUN_SERIAL TRUE)
     # KWin's animations, which a software-rendered session runs only when told

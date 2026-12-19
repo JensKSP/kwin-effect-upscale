@@ -107,6 +107,16 @@ class ParseStatusTest(unittest.TestCase):
         summary = summarize("test-application", "quality", [parse_status(SCALING), nearest])
         self.assertEqual(summary.filter, "Lanczos+Nearest")
         self.assertIn("drawn by Lanczos, Nearest; the figures mix them", summary.notes)
+        self.assertEqual(len(summary.notes), 1)
+
+    def test_a_run_partly_drawn_by_kwin_says_so(self) -> None:
+        """A filter is not credited with the frames KWin drew without it."""
+        bypassed = parse_status(SCALING.replace("scaling=1 filter=Lanczos", "scaling=0"))
+        summary = summarize(
+            "test-application", "quality", [parse_status(SCALING), bypassed, bypassed]
+        )
+        self.assertEqual(summary.filter, "Lanczos")
+        self.assertIn("2 of 3 samples were not scaled; the figures mix them in", summary.notes)
 
     def test_the_prose_above_the_machine_line_is_never_read(self) -> None:
         """Figures in the translated prose never reach the measurement."""

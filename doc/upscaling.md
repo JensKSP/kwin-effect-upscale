@@ -625,16 +625,21 @@ from Qualcomm's unsharpened 1 to its default of 2; it moves a pixel only where
 the green channel passes its edge vote, by at most 23/255, and RCAS never
 follows it. For a linear destination it filters the bounded working encoding
 shifted into -1 to 1, where its absolute thresholds see the contrast they were
-written for, as RCAS does. NVIDIA Image Scaling keeps NVIDIA's range, which is
+written for, as RCAS does, and holds each channel between the four pixels around
+the sample, since a step near the end of that encoding is an enormous amount of
+light. NVIDIA Image Scaling keeps NVIDIA's range, which is
 FSR's: more than one and at most two times per axis, and under Integer only
-two. It sharpens with its own unsharp mask, the strength being NVIDIA's
+two. For both, a client's rounding of half the output, 1919 × 1080 on 3840 × 2160,
+counts as half of it and fills the output. It sharpens with its own unsharp mask, the strength being NVIDIA's
 sharpness from zero to one, except that zero leaves no mask at all where
 NVIDIA's zero still scales it by up to 0.025. NVIDIA's compute shader shares a
 tile between a block of output pixels; the effect's fragment program reads each
 pixel's own six by six neighbourhood, which is the same arithmetic on the same
 texels. The destination chooses its mode: SDR for sRGB and gamma 2.2, its PQ
 mode for PQ, and its linear mode for a linear destination, decoded to NVIDIA's
-unit of 80 nits. xBRZ, from KWin's zoom effect, enlarges pixel art by any
+unit of 80 nits; there NVIDIA's ratio of lumas divides by the luma of the
+magnitudes the colour was interpolated from, which is the same for an ordinary
+colour and stays bounded where a wide-gamut one has a negative channel. xBRZ, from KWin's zoom effect, enlarges pixel art by any
 amount and redraws the edges it recognises between pixels of distinct colours,
 measuring their distance in linear light whatever the destination's encoding;
 like nearest neighbour it never sharpens. Under Integer, a whole factor of
@@ -875,13 +880,21 @@ destinations use RGBA32F to retain signed and extended-range values. KWin’s
 GLES allocator can create 8-bit storage regardless of the requested format; the
 compatibility layer replaces that storage and checks allocation and framebuffer
 completeness. Shader samplers use high precision on GLES. Allocation failure
-disables processing until reconfiguration and renders normally.
+disables processing until reconfiguration and renders normally. A window that
+cannot be drawn then, or for its output's colours, gets back at once what was set
+up for it: the smaller size Auto asked for, which it is not asked for again, and
+the pointer's mapping. Where the driver refuses a program the chosen filter
+needs, its own or the one RCAS sharpens it with, nearest neighbour draws the
+picture at the same size and place, with KWin's own shader. The status names it,
+and the developer information and a warning in the log the filter it replaces.
 
 Capture preserves the original target colour description, so KWin performs its
 normal gamut conversion and tone mapping once, at input resolution. For linear
 destinations, EASU maps values in units of reference white to
 `0.5 + 0.5 * sign(c) * sqrt(abs(c)/(1+abs(c)))`. RCAS uses the same bounded
-domain, and the inverse restores signed linear values. Non-linear destinations
+domain, and the inverse restores signed linear values. The domain's end stands
+for light without end, where RCAS's own limiter stops, so there RCAS draws no
+pixel brighter than the brightest it read. Non-linear destinations
 use specialized shaders without that conversion. Colour regression tests cover
 these paths; HDR image quality still needs physical-display acceptance.
 
@@ -1732,7 +1745,7 @@ line for the picture: either
 `FSR 1` with the sharpening state, the resolutions it is drawing between and
 the render scale, or the output resolution named as native when the supplied
 buffer matches it. A bypass with a different or unknown input size shows
-`FSR off` and the observed dimensions. Common resolution names describe exact
+the filter's name as off, `FSR 1 off`, and the observed dimensions. Common resolution names describe exact
 sizes; other sizes retain both pixel dimensions, including ultrawide formats.
 Each figure occupies a fixed five columns - four digits and at most one point,
 bounded at 9999 and 0.999 - so that a value crossing 10, 100 or 1000 does not
@@ -2127,8 +2140,8 @@ optional, and on screens whose colour handling differs from a desktop monitor's.
 | --- | --- | --- |
 | OpenGL version | `hasVersion()` on the context KWin handed over | the effect reports itself unsupported and KWin never loads it |
 | High precision in fragment shaders | `glGetShaderPrecisionFormat(GL_FRAGMENT_SHADER, GL_HIGH_FLOAT)`, on OpenGL ES where the language makes it optional | unsupported, for the same reason: medium precision cannot address a 4K pixel grid and loses detail while sampling |
-| Shader compilation and linking | KWin's own shader manager, at initialization | the effect falls back to ordinary rendering until it is reconfigured |
-| A floating-point render target | allocate one, replace the storage where the ES allocator ignores the format, then check `glGetError` and framebuffer completeness | the same fallback; nothing is filtered through an 8-bit image that merely looked complete |
+| Shader compilation and linking | KWin's own shader manager, when a filter is first used | nearest neighbour draws the picture with KWin's own shader, at the same size and place |
+| A floating-point render target | allocate one, replace the storage where the ES allocator ignores the format, then check `glGetError` and framebuffer completeness | the effect falls back to ordinary rendering until it is reconfigured; nothing is filtered through an 8-bit image that merely looked complete |
 | Largest texture | `GL_MAX_TEXTURE_SIZE`, read once per reconfiguration where a context is current | the allocation is refused; the value is in the developer information, so a report from unknown hardware carries it |
 | The destination's colour handling | the `ColorDescription` of the frame being painted: its transfer function must be one the shaders decode, and its luminances must be finite and ordered | the window is refused, naming colour handling |
 | The buffer the game supplied | its DRM format code, read from the surface | refused, naming the format code, so the unknown one can be looked up |
@@ -2279,7 +2292,8 @@ configure even when they ignore the advertised mode or a scale below one.
 The resulting window is presented over the original output using the same
 picture and pointer mapping as a window sized to the told screen. Auto keeps
 the requested geometry only while the window qualifies; disabling Auto,
-unloading the effect or leaving fullscreen releases it. A configure that
+unloading the effect, leaving fullscreen or a failure to draw the window
+releases it. A configure that
 produces no smaller buffer is withdrawn. This remains cooperative: clients
 can ignore configure sizes, and their internal render targets are their own.
 At desktop scale one, Auto also sets the first fullscreen configure for a

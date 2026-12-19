@@ -154,11 +154,11 @@ QString upscaleHeadsUp(const UpscaleSnapshot &snapshot)
             picture.append(scale);
         }
     } else if (!snapshot.destination.isEmpty() && snapshot.supplied == snapshot.destination) {
-        // Native describes the observed buffer size. Bypassing FSR can still
+        // Native describes the observed buffer size. Bypassing the filter can still
         // leave KWin enlarging a smaller buffer, so bypass alone is not native.
         picture.append(i18n("%1 native", resolutionName(snapshot.destination)));
     } else if (!snapshot.destination.isEmpty()) {
-        picture.append(i18n("FSR off"));
+        picture.append(i18nc("A scaling filter that is not drawing", "%1 off", upscaleFilterName(snapshot.filter)));
         picture.append(i18n("%1 → %2", upscaleSuppliedForDisplay(snapshot, resolutionName(snapshot.supplied)),
                             resolutionName(snapshot.destination)));
     }

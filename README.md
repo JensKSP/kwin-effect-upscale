@@ -141,7 +141,8 @@ responsibility for the result.
 Project code and documentation use [GPL-2.0-or-later](LICENSES/GPL-2.0-or-later.txt).
 CI workflows use [CC0-1.0](LICENSES/CC0-1.0.txt). Tool configuration varies by
 file. Check the individual SPDX headers and [REUSE annotations](REUSE.toml).
-The [third-party shaders](doc/third-party-notices.md) and KWin's
-`.clang-format` retain their MIT licence.
+The [third-party shaders](doc/third-party-notices.md) retain their own licences:
+MIT, BSD-3-Clause and, for xBRZ, GPL-2.0-or-later. KWin's `.clang-format`
+retains its MIT licence.
 
 KWin Upscale is an independent project unaffiliated with KDE.

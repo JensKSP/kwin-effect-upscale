@@ -60,6 +60,9 @@ static QString refusalText(const UpscaleSnapshot &snapshot)
     QString reason = describeRefusal(snapshot.refusal);
     if (snapshot.refusal == UpscaleRefusal::UnsupportedBufferFormat) {
         reason += QLatin1Char(' ') + i18n("Supplied format: %1.", snapshot.format.isEmpty() ? upscaleUnknownText() : snapshot.format);
+    } else if (snapshot.refusal == UpscaleRefusal::BufferBelowHalf || snapshot.refusal == UpscaleRefusal::BufferFilterRange) {
+        // That filter's own range: another may well draw this window.
+        reason += QLatin1Char(' ') + i18n("Scaling filter: %1.", upscaleFilterName(snapshot.filter));
     }
     return reason;
 }
@@ -371,6 +374,18 @@ static QString sharpeningText(const UpscaleSnapshot &snapshot)
     return i18nc("A sharpener's name and strength, completing “sharpening %1”", "%1 %2%", sharpener, qRound(snapshot.sharpening * 100));
 }
 
+static QString resourcesText(const UpscaleSnapshot &snapshot)
+{
+    if (snapshot.failed) {
+        return i18nc("The scaler's resources, completing “resources %1”", "failed");
+    }
+    if (snapshot.refusedFilter) {
+        return i18nc("The scaler's resources, completing “resources %1”; %1 is a scaling filter that cannot be used", "incomplete for %1",
+                     upscaleFilterName(*snapshot.refusedFilter));
+    }
+    return i18nc("The scaler's resources, completing “resources %1”", "ready");
+}
+
 QString upscaleDeveloperInformation(const UpscaleSnapshot &snapshot)
 {
     QStringList lines;
@@ -411,7 +426,7 @@ QString upscaleDeveloperInformation(const UpscaleSnapshot &snapshot)
                       snapshot.maximumTexture > 0 ? QString::number(snapshot.maximumTexture) : upscaleUnknownText()));
     lines.append(i18n("Processing: buffer format %1 arrived %2, resources %3, scanout blocked by this effect: %4",
                       snapshot.format.isEmpty() ? upscaleUnknownText() : snapshot.format, bufferArrival(snapshot),
-                      snapshot.failed ? i18nc("The scaler's resources, completing “resources %1”", "failed") : i18nc("The scaler's resources, completing “resources %1”", "ready"),
+                      resourcesText(snapshot),
                       snapshot.blocksScanout ? i18nc("Whether this effect blocks direct scanout", "yes") : i18nc("Whether this effect blocks direct scanout", "no")));
     // Only the destination colour description is observed here.
     lines.append(i18n("Color: destination transfer %1, reference luminance %2 cd/m²",

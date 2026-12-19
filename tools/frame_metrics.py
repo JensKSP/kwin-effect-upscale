@@ -204,6 +204,12 @@ def summarize(game: str, preset: str, samples: list[Sample], window: str = "") -
     summary.filter = "+".join(drawn)
     if len(drawn) > 1:
         summary.notes.append(f"drawn by {', '.join(drawn)}; the figures mix them")
+    # KWin drew the rest of the run itself, and the medians include that.
+    bypassed = sum(1 for sample in useful if not sample.scaling)
+    if summary.scaling and bypassed:
+        summary.notes.append(
+            f"{bypassed} of {len(useful)} samples were not scaled; the figures mix them in"
+        )
     summary.window_system = last.window_system
     summary.scanout = last.scanout
     summary.buffer_kind = last.buffer_kind

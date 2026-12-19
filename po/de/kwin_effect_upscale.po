@@ -1085,6 +1085,10 @@ msgid "Supplied format: %1."
 msgstr "Geliefertes Format: %1."
 
 #, kde-format
+msgid "Scaling filter: %1."
+msgstr "Skalierungsfilter: %1."
+
+#, kde-format
 msgctxt "%1 is a reason, written as a clause"
 msgid "not scaling: %1"
 msgstr "keine Skalierung: %1"
@@ -1460,6 +1464,13 @@ msgid "failed"
 msgstr "fehlgeschlagen"
 
 #, kde-format
+msgctxt ""
+"The scaler's resources, completing “resources %1”; %1 is a scaling filter "
+"that cannot be used"
+msgid "incomplete for %1"
+msgstr "unvollständig für %1"
+
+#, kde-format
 msgctxt "The scaler's resources, completing “resources %1”"
 msgid "ready"
 msgstr "bereit"
@@ -1547,8 +1558,9 @@ msgid "%1 native"
 msgstr "%1 nativ"
 
 #, kde-format
-msgid "FSR off"
-msgstr "FSR aus"
+msgctxt "A scaling filter that is not drawing"
+msgid "%1 off"
+msgstr "%1 aus"
 
 #, kde-format
 msgctxt "A value the effect cannot observe"

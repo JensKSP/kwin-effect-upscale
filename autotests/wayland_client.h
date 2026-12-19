@@ -35,7 +35,8 @@ public:
     bool initialize(bool fullscreen = true);
     bool show(const QSize &size, bool opaque = true);
     void commit();
-    void fullscreen(bool enabled);
+    /** Asks for fullscreen, on that output where one is named, or to leave it. */
+    void fullscreen(bool enabled, int output = -1);
     void resize(const QSize &destination);
     QSize configuredSize() const
     {

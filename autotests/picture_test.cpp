@@ -65,6 +65,8 @@ void PictureTest::placesThePicture_data()
     // NIS keeps NVIDIA's range, which is FSR's.
     QTest::newRow("NIS at most twice") << QSize(1280, 720) << fit << UpscaleFilter::Nis << UpscaleSizing::BelowHalf << QRect() << 0;
     QTest::newRow("NIS twice") << QSize(1920, 1080) << fit << UpscaleFilter::Nis << yes << QRect(0, 0, 3840, 2160) << 0;
+    // A pixel short of half is a client's rounding of half, and still fills.
+    QTest::newRow("twice, a client's rounding") << QSize(1919, 1080) << fit << UpscaleFilter::Nis << yes << QRect(0, 0, 3840, 2160) << 0;
     QTest::newRow("integer three with NIS") << QSize(1280, 720) << whole << UpscaleFilter::Nis << UpscaleSizing::FilterRange << QRect() << 3;
     QTest::newRow("integer nine with xBRZ") << QSize(320, 240) << whole << UpscaleFilter::Xbrz << yes << QRect(480, 0, 2880, 2160) << 9;
     // Bars that cannot be equal differ by one pixel, the extra one right.

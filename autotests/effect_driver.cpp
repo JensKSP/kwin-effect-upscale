@@ -437,13 +437,13 @@ public:
         if (m_active) {
             // A zero luminance range is a colour description no transfer
             // function can be decoded from, standing in for an output whose
-            // colour handling this effect does not support.
+            // colour handling this effect does not support: the first one.
 #if UPSCALE_REGION_API
-            const auto colors = m_unsupportedColors
+            const auto colors = m_unsupportedColors && window->screen() == effects->screens().constFirst()
                 ? ColorDescription::sRGB->withTransferFunction(TransferFunction(TransferFunction::gamma22, 100, 100))
                 : ColorDescription::sRGB;
 #else
-            const ColorDescription colors = m_unsupportedColors
+            const ColorDescription colors = m_unsupportedColors && window->screen() == effects->screens().constFirst()
                 ? ColorDescription::sRGB.withTransferFunction(TransferFunction(TransferFunction::gamma22, 100, 100))
                 : ColorDescription::sRGB;
 #endif
