@@ -25,6 +25,8 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
+      # A change of base is an issue event.
+      issues: read
       pull-requests: read
       statuses: write
     steps:

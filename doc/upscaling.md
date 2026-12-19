@@ -4073,8 +4073,9 @@ reads the current pull requests and reviews directly from GitHub. It ignores
 the signal's conclusion and consumes no PR code or artifacts.
 
 Approval of an older commit, a dismissed approval or a change request cannot
-pass. Review-fetch errors leave the status pending after invalidation. All
-open PRs sharing a head commit must have approval because the commit status
+pass, nor one given before the pull request last got another base.
+Review-fetch errors leave the status pending after invalidation. All open PRs
+into `master` sharing a head commit must have approval because the commit status
 is shared. GitHub can delay the signal for fork approval or skip a
 [`pull_request` event during a merge conflict](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request).
 After a missed event or outage, manually dispatch **Review approval** on the

@@ -10,11 +10,18 @@ from unittest.mock import call, patch
 from review_approval import (
     CODERABBIT_ID,
     OWNER_ID,
+    Event,
     Review,
     approved,
+    last_base_change,
     refresh,
     refresh_all,
 )
+
+
+def minute(number: int) -> str:
+    """Write a time as GitHub does; review number N is submitted in minute N."""
+    return f"2026-12-19T06:{number:02}:00Z"
 
 
 def review(identifier: int, state: str, head: str = "current") -> Review:
@@ -24,6 +31,7 @@ def review(identifier: int, state: str, head: str = "current") -> Review:
         "user": {"id": CODERABBIT_ID, "login": "coderabbitai[bot]", "type": "Bot"},
         "state": state,
         "commit_id": head,
+        "submitted_at": minute(identifier),
         "body": "",
     }
 
@@ -35,8 +43,14 @@ def note(identifier: int, *lines: str, head: str = "current") -> Review:
         "user": {"id": OWNER_ID, "login": "JensKSP", "type": "User"},
         "state": "COMMENTED",
         "commit_id": head,
+        "submitted_at": minute(identifier),
         "body": "\r\n".join((*lines, "", "Read the whole diff.")),
     }
+
+
+def listed(number: int, base: str = "master", head: str = "current") -> dict[str, object]:
+    """Construct what the gate reads of an open pull request in GitHub's list."""
+    return {"number": number, "head": {"sha": head}, "base": {"ref": base}}
 
 
 APPROVAL = (
@@ -145,6 +159,42 @@ class ApprovalTest(unittest.TestCase):
                 self.assertFalse(approved(reviews, "current"))
                 self.assertTrue(approved([*reviews, note(3, *APPROVAL)], "current"))
 
+    def test_change_of_base_voids_earlier_approvals(self) -> None:
+        """They were given for another diff, so only a later one approves this one."""
+        for approval in (review(2, "APPROVED"), note(2, *APPROVAL)):
+            with self.subTest(approval=approval):
+                self.assertTrue(approved([approval], "current", minute(1)))
+                for since in (minute(2), minute(3)):
+                    self.assertFalse(approved([approval], "current", since))
+        renewed = [review(1, "APPROVED"), note(2, *APPROVAL), note(4, *APPROVAL)]
+        self.assertTrue(approved(renewed, "current", minute(3)))
+
+    def test_change_of_base_keeps_objections(self) -> None:
+        """One stands until its reviewer approves for the new base."""
+        for objection, answer, renewal in (
+            (review(1, "CHANGES_REQUESTED"), review(2, "APPROVED"), review(5, "APPROVED")),
+            (note(1, *REJECTION), note(2, *APPROVAL), note(5, *APPROVAL)),
+        ):
+            with self.subTest(objection=objection):
+                codex_code = ("Code written by: Codex", "Base: master")
+                other = note(4, APPROVAL[0], "Reviewer: Claude", *codex_code)
+                reviews = [objection, answer, other]
+                self.assertFalse(approved(reviews, "current", minute(3)))
+                self.assertTrue(approved([*reviews, renewal], "current", minute(3)))
+
+    def test_finds_the_last_change_of_base(self) -> None:
+        """A base can change by hand or with its branch; nothing else changes it."""
+        self.assertEqual(last_base_change([]), "")
+        events: list[Event] = [
+            {"event": "base_ref_changed", "created_at": minute(2)},
+            {"event": "automatic_base_change_succeeded", "created_at": minute(4)},
+            {"event": "base_ref_changed", "created_at": minute(3)},
+            {"event": "automatic_base_change_failed", "created_at": minute(5)},
+            {"event": "base_ref_force_pushed", "created_at": minute(6)},
+        ]
+        self.assertEqual(last_base_change(events), minute(4))
+        self.assertEqual(last_base_change(events[3:]), "")
+
     def test_ambiguous_objection_cannot_be_withdrawn(self) -> None:
         """An objection naming two reviewers is credited to neither of them."""
         objection = note(1, *REJECTION, "Reviewer: Claude")
@@ -224,7 +274,7 @@ class ApprovalTest(unittest.TestCase):
             with (
                 self.subTest(final=final),
                 patch("review_approval.api", side_effect=[initial, final]),
-                patch("review_approval.pages", return_value=[review(1, "APPROVED")]),
+                patch("review_approval.pages", side_effect=[[review(1, "APPROVED")], []]),
             ):
                 self.assertFalse(refresh("owner/repo", 1, "current"))
 
@@ -233,37 +283,54 @@ class ApprovalTest(unittest.TestCase):
         pull = {"state": "open", "head": {"sha": "current"}, "base": {"ref": "release"}}
         with (
             patch("review_approval.api", return_value=pull),
-            patch("review_approval.pages", return_value=[review(1, "APPROVED")]),
+            patch("review_approval.pages", side_effect=[[review(1, "APPROVED")], []]),
         ):
             self.assertFalse(refresh("owner/repo", 1, "current"))
+
+    def test_reads_when_the_base_changed(self) -> None:
+        """The pull request's own history decides which approvals are too old."""
+        pull = {"state": "open", "head": {"sha": "current"}, "base": {"ref": "master"}}
+        for since, counts in ((1, True), (3, False)):
+            events = [{"event": "base_ref_changed", "created_at": minute(since)}]
+            with (
+                self.subTest(since=since),
+                patch("review_approval.api", return_value=pull),
+                patch(
+                    "review_approval.pages", side_effect=[[review(2, "APPROVED")], events]
+                ) as pages,
+            ):
+                self.assertEqual(refresh("owner/repo", 7, "current"), counts)
+                self.assertIn("issues/7/events", pages.call_args.args[0])
 
     def test_later_page_can_revoke_approval(self) -> None:
         """Read decisions beyond the first API page before publishing success."""
         pull = {"state": "open", "head": {"sha": "current"}, "base": {"ref": "master"}}
         for later_state in ("APPROVED", "CHANGES_REQUESTED", "DISMISSED"):
+            reviews = [[review(1, "APPROVED")], [review(2, later_state)]]
+            no_events: list[list[Review]] = [[]]
             with (
                 self.subTest(later_state=later_state),
                 patch("review_approval.api", return_value=pull),
                 patch(
                     "review_approval.subprocess.run",
-                    return_value=subprocess.CompletedProcess(
-                        ["gh", "api"],
-                        0,
-                        stdout=json.dumps([[review(1, "APPROVED")], [review(2, later_state)]]),
-                    ),
+                    side_effect=[
+                        subprocess.CompletedProcess(["gh", "api"], 0, stdout=json.dumps(answer))
+                        for answer in (reviews, no_events)
+                    ],
                 ) as run,
             ):
                 self.assertEqual(refresh("owner/repo", 1, "current"), later_state == "APPROVED")
-                command = run.call_args.args[0]
-                self.assertIn("--paginate", command)
-                self.assertIn("--slurp", command)
+                self.assertEqual(run.call_count, 2)
+                for command in (arguments.args[0] for arguments in run.call_args_list):
+                    self.assertIn("--paginate", command)
+                    self.assertIn("--slurp", command)
 
     def test_api_failure_leaves_pending(self) -> None:
         """Failure to fetch reviews must not leave a previous success in place."""
         with (
             patch(
                 "review_approval.pages",
-                return_value=[{"number": 1, "head": {"sha": "current"}}],
+                return_value=[listed(1)],
             ),
             patch(
                 "review_approval.refresh",
@@ -277,7 +344,7 @@ class ApprovalTest(unittest.TestCase):
 
     def test_shared_head_needs_every_pr_approved(self) -> None:
         """Two PRs for the same commit cannot overwrite each other's rejection."""
-        pulls = [{"number": number, "head": {"sha": "current"}} for number in (1, 2)]
+        pulls = [listed(1), listed(2)]
         for results in ([True, False], [False, True], [True, True]):
             with (
                 self.subTest(results=results),
@@ -291,12 +358,32 @@ class ApprovalTest(unittest.TestCase):
                     expected.append(call("owner/repo", 1, "current", "success"))
                 self.assertEqual(publish.call_args_list, expected)
 
+    def test_pull_request_into_another_branch_has_no_say(self) -> None:
+        """It is cleared like any other, but neither earns a status nor blocks one.
+
+        A status they share leads to the one whose review it waits for.
+        """
+        pulls = [listed(1, "release"), listed(2), listed(3, "release", head="other")]
+        with (
+            patch("review_approval.pages", return_value=pulls),
+            patch("review_approval.refresh", return_value=True) as refreshed,
+            patch("review_approval.publish") as publish,
+        ):
+            refresh_all("owner/repo", write=True)
+        refreshed.assert_called_once_with("owner/repo", 2, "current")
+        expected = [
+            call("owner/repo", 2, "current", "pending"),
+            call("owner/repo", 3, "other", "pending"),
+            call("owner/repo", 2, "current", "success"),
+        ]
+        self.assertEqual(publish.call_args_list, expected)
+
     def test_dry_run_never_publishes(self) -> None:
         """Local inspection cannot write commit statuses without --publish."""
         with (
             patch(
                 "review_approval.pages",
-                return_value=[{"number": 1, "head": {"sha": "current"}}],
+                return_value=[listed(1)],
             ),
             patch("review_approval.refresh", return_value=True),
             patch("review_approval.publish") as publish,
