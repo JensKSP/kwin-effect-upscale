@@ -47,13 +47,25 @@ if args[:3] == ["api", "--method", "PATCH"]:
     state.write_text(str(count))
     if mode == "promotion" or (mode == "transient" and count < 3):
         sys.exit(1)
+elif args[0] == "api" and "/contents/" in args[1]:
+    # The workflow files of the built commit, or of the default branch. A merge
+    # can change one before the draft is created, or later, during the upload.
+    built = "?ref=" in args[1]
+    changed = mode == "workflow" or (mode == "late-workflow" and Path("uploaded").exists())
+    print(json.dumps(["ci.yml", "old" if built or not changed else "new"]))
+    if mode == "added-workflow" and not built:
+        print(json.dumps(["added.yml", "new"]))
 elif args[0] == "api":
     if mode == "api":
         sys.exit(1)
     print(json.dumps(["nightly", False]))
     print(json.dumps(["v0.1.0", False]))
-elif args[1] == "upload" and mode == "upload":
-    sys.exit(1)
+elif args[1] == "create" and mode in ("workflow", "create"):
+    sys.exit("HTTP 403: Resource not accessible by integration")
+elif args[1] == "upload":
+    if mode == "upload":
+        sys.exit(1)
+    Path("uploaded").touch()
 elif args[1] == "view":
     if mode == "view":
         sys.exit(1)
@@ -94,14 +106,47 @@ elif args[1] == "download":
 
     def test_failure_preserves_previous_nightly(self) -> None:
         """API, upload and verification errors never delete a published release."""
-        for failure in ("api", "upload", "corrupt", "view"):
+        for failure in (
+            "api",
+            "create",
+            "workflow",
+            "late-workflow",
+            "upload",
+            "corrupt",
+            "view",
+        ):
             with self.subTest(failure=failure):
                 (self.root / "calls.jsonl").unlink(missing_ok=True)
+                (self.root / "uploaded").unlink(missing_ok=True)
                 result = self.publish(failure)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertFalse(any(call[:2] == ["release", "delete"] for call in self.calls()))
                 self.assertFalse(any(call[:2] == ["release", "edit"] for call in self.calls()))
                 self.assertFalse(any("PATCH" in call for call in self.calls()))
+
+    def test_changed_workflow_file_is_named_as_the_reason(self) -> None:
+        """GitHub's bare 403 does not say that a merge changed a workflow file."""
+        for failure in ("workflow", "late-workflow"):
+            with self.subTest(failure=failure):
+                (self.root / "uploaded").unlink(missing_ok=True)
+                result = self.publish(failure)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("ci.yml changed on the default branch", result.stderr)
+                self.assertIn("The published nightly stays", result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+
+    def test_other_refusal_is_not_blamed_on_a_workflow_file(self) -> None:
+        """A creation refused for another reason keeps GitHub's own error."""
+        result = self.publish("create")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("HTTP 403", result.stderr)
+        self.assertNotIn("changed on the default branch", result.stderr)
+
+    def test_workflow_file_only_on_the_default_branch_does_not_matter(self) -> None:
+        """GitHub asks what the released commit adds or modifies, not what it lacks."""
+        result = self.publish("added-workflow")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(any("PATCH" in call for call in self.calls()))
 
     def test_success_checks_upload_before_replacing(self) -> None:
         """The final tag moves only after replacement assets have been downloaded."""

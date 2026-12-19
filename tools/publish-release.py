@@ -42,6 +42,34 @@ def verify_download(tag: str, directory: Path) -> None:
             raise ValueError(message)
 
 
+def outdated_workflows(repository: str, commit: str) -> list[str]:
+    """Name the commit's workflow files that the default branch does not hold alike.
+
+    GitHub refuses to create or update a release of such a commit unless the
+    token may change workflows, which a workflow's own token never may. A file
+    that only the default branch holds does not count.
+    """
+    directory = f"repos/{repository}/contents/.github/workflows"
+    query = ".[] | [.name, .sha] | @json"
+    built = run("gh", "api", f"{directory}?ref={commit}", "--jq", query)
+    current = run("gh", "api", directory, "--jq", query)
+    differing = set(built.splitlines()) - set(current.splitlines())
+    return sorted(json.loads(line)[0] for line in differing)
+
+
+def refusal(files: list[str], commit: str, *, nightly: bool) -> str:
+    """Say why GitHub refuses the release, and what becomes of it."""
+    outcome = (
+        "The published nightly stays; the next one builds the new head."
+        if nightly
+        else "Publish it with a token that may change workflows."
+    )
+    return (
+        f"Not published: {', '.join(files)} changed on the default branch after {commit}, "
+        "and GitHub then refuses a release made with a workflow's token. " + outcome
+    )
+
+
 def promote(repository: str, release_id: int, tag: str, commit: str) -> None:
     """Retry the idempotent final update and report a precise recovery command."""
     # Address the release by ID: a successful update with a lost response has
@@ -236,7 +264,13 @@ def main() -> None:
             command.extend(["--prerelease", "--notes", f"Development build from commit {commit}."])
         else:
             command.extend(["--verify-tag", "--generate-notes"])
-        run(*command)
+        try:
+            run(*command)
+        except subprocess.CalledProcessError as error:
+            files = outdated_workflows(repository, commit)
+            if files:
+                raise SystemExit(refusal(files, commit, nightly=nightly)) from error
+            raise
     run(
         "gh",
         "release",
@@ -264,6 +298,11 @@ def main() -> None:
     # The old nightly remains downloadable until the replacement's assets have
     # been uploaded and checked. A failure before here leaves it untouched.
     if nightly and tag in releases:
+        # The promotion below is refused like the creation above, and a merge
+        # during the upload must not cost the nightly that is still published.
+        files = outdated_workflows(repository, commit)
+        if files:
+            raise SystemExit(refusal(files, commit, nightly=nightly))
         run("gh", "release", "delete", tag, "--cleanup-tag", "--yes")
     promote(repository, release_id, tag, commit)
 

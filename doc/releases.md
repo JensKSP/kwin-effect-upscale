@@ -59,6 +59,13 @@ Laid down by Jens, 2026-09-17.
 - `nightly` is one rolling pre-release, rebuilt from master only when master
   moved. Its tag is deleted and recreated each time; do not point anything at it
   that needs a stable URL for a fixed build.
+- **A merge that changes a workflow file stops a release that is still being
+  built.** GitHub refuses to publish a commit whose files under
+  `.github/workflows/` differ from the default branch, unless the token may
+  change workflows, and a workflow's own token never may. The publisher then
+  names the files and stops. A published nightly stays until the next run
+  replaces it; a tagged release has to be published with a token that has that
+  permission.
 - Packages are built for amd64 and arm64 on Debian Trixie, Kubuntu 26.04 LTS,
   Fedora 43 and openSUSE Tumbleweed, and for amd64 alone on Arch and on
   FreeBSD 15.1; `tools/ci_targets.py` is the list. Support the current
