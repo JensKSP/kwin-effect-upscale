@@ -25,6 +25,7 @@ private Q_SLOTS:
     void blocksKeepTheirOwnCorners();
     void displayShowsTheState();
     void perGameDisplaySettings();
+    void followsAReplacedRenderLoop();
 
 private:
     QImage paint(UpscaleDisplay &display);

@@ -111,6 +111,7 @@ void UpscaleDisplay::measure(UpscaleOutput *screen)
     // Frame times from two screens are not one distribution, and a screen
     // that was unplugged has nothing left to say about the next one.
     disconnect(m_presentation);
+    disconnect(m_replacement);
     m_presented.reset();
     m_presentationMode = -1;
     m_measured = screen;
@@ -124,6 +125,15 @@ void UpscaleDisplay::measure(UpscaleOutput *screen)
         m_presented.record(double(timestamp.count()) / 1000000.0);
         m_presentationMode = int(mode);
     });
+    // Where the compositor owns the render loops, it replaces all of them
+    // whenever the outputs change, while the screen stays the same one. Start
+    // over on the new loop then, or the last rate would be reported for good.
+    // Queued, because KWin destroys the old loop before it creates the new.
+    m_replacement = connect(loop, &QObject::destroyed, this, [this]() {
+        UpscaleOutput *measured = m_measured;
+        m_measured.clear();
+        measure(measured);
+    }, Qt::QueuedConnection);
 }
 
 // How far back the rate on the heads-up display reaches: one second, the

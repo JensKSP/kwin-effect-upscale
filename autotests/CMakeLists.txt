@@ -238,6 +238,7 @@ set(display_test_sources
     display_test.cpp
     display_test.h
     display_settings_test.cpp
+    display_presentation_test.cpp
     ../src/plugins/upscale/application.cpp
     ../src/plugins/upscale/matching.cpp
     ../src/plugins/upscale/pattern.cpp

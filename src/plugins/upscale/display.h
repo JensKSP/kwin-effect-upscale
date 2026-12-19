@@ -64,7 +64,8 @@ public:
      * Follow the frames this output actually presents.
      *
      * The measurements start again when the output changes, because frame
-     * times from two screens are not one distribution.
+     * times from two screens are not one distribution, and when KWin replaces
+     * what presents this output's frames.
      */
     void measure(UpscaleOutput *screen);
 
@@ -169,6 +170,7 @@ private:
     UpscaleFrameStatistics m_presented;
     QPointer<UpscaleOutput> m_measured;
     QMetaObject::Connection m_presentation;
+    QMetaObject::Connection m_replacement;
     int m_presentationMode = -1;
     QElapsedTimer m_composed;
     // Whether the last paint put anything on the screen, which decides
