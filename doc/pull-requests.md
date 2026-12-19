@@ -154,8 +154,10 @@ or Claude then takes its place.
   like CodeRabbit's: fix the valid ones, explain the others, and review again
   after a push or when the pull request gets another base. The reviewer gives
   the verdict; the agent that wrote the code records it and does not soften it.
-  Only the model that objected can withdraw its objection to a head, in a later
-  review of its own; the other model's approval does not clear it.
+  Where a bot or somebody else wrote it, the agent looking after the pull
+  request records it. Only the model that objected can withdraw its objection to
+  a head, in a later review of its own; the other model's approval does not
+  clear it.
 - **Record it as a review comment on that head**, never as a GitHub approval:
   GitHub would count an approval from Jens's account as his own review. The
   comment begins with these lines, then an empty line and the findings, with
