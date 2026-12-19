@@ -101,17 +101,20 @@ begins: the merge is his, always.
 - **Ask CodeRabbit for its review.** Since October 2026 CodeRabbit no longer
   reviews this repository on its own: it posts a note that the repository has
   too few stars for automatic reviews, sets its `CodeRabbit` status to
-  "Review skipped", and `CodeRabbit approval` stays pending. A comment of
+  "Review skipped", and `Review approval` stays pending. A comment of
   `@coderabbitai review` on the pull request starts the review. It is an
   ordinary request, not one of the override commands below. Whether a later
   push is reviewed without a new request has not been seen yet: when
-  `CodeRabbit approval` stays pending after a push, ask again.
-- **`CodeRabbit approval` is a commit status, not a comment.**
+  `Review approval` stays pending after a push, ask again. When CodeRabbit
+  gives no verdict, [a substitute review](#when-coderabbit-gives-no-verdict)
+  takes its place.
+- **`Review approval` is a commit status, not a comment.**
   `.github/workflows/review-approval.yml` and `tools/review_approval.py` publish
-  it, and it is decided by the bot's authenticated account, never by text that
-  names the bot. It tracks one revision: the bot's latest decision has to
-  approve the exact head under review, so every push clears the status and it
-  has to be earned again. Waiting for it is part of watching the pull request.
+  it from what authenticated accounts recorded: CodeRabbit's own decision, or a
+  substitute review posted from Jens's account. It tracks one revision: a review
+  has to approve the exact head, so every push clears the status and it has to
+  be earned again. A change request on that head blocks it, whichever reviewer
+  made it. Waiting for it is part of watching the pull request.
 - Before handing back completed work, report the latest check and review status
   and any remaining findings. If a service, permission or reviewer is blocking
   progress, record the blocker in the slice document and tell the user rather
@@ -122,6 +125,59 @@ The approval gate re-verifies every head precisely so that a fix which breaks
 something else cannot inherit the previous revision's approval. An agent that
 stops at "the status is red and here is why" has described the task it was
 asked to finish, and left it open for someone else to close.
+
+## When CodeRabbit gives no verdict
+
+Laid down by Jens, 2026-12-19.
+
+CodeRabbit is not always available: it skips pull requests opened by bots,
+limits how often it reviews, and sometimes does not answer. A review by Codex
+or Claude then takes its place.
+
+- **Ask CodeRabbit first**, unless the pull request was opened by a bot, and
+  turn to a substitute when it skips the review, refuses it or leaves it
+  unanswered. A substitute never overrules CodeRabbit: where it requested
+  changes on the current head, fix or answer the findings.
+- **The other model reviews.** Codex reviews what Claude wrote, and Claude what
+  Codex wrote. Only when the other model is not available, because it is not
+  installed, not signed in or out of quota, may a model review its own code.
+  It does so in a new session that has not seen the work, and says why.
+- **Review the whole pull request** against its base at the exact head, not the
+  last commit, and against these rules as well as for faults. Treat the findings
+  like CodeRabbit's: fix the valid ones, explain the others, and review again
+  after a push or when the pull request gets another base. The reviewer gives
+  the verdict; the agent that wrote the code records it and does not soften it.
+- **Record it as a review comment on that head**, never as a GitHub approval:
+  GitHub would count an approval from Jens's account as his own review. The
+  comment begins with these lines, then an empty line and the findings, with
+  what became of each:
+
+  ```text
+  Substitute review: approved
+  Reviewer: Codex
+  Code written by: Claude
+  ```
+
+  The first line says `changes requested` while valid findings are open. A
+  self-review adds `Self-review because:` and the reason as a fourth line. For a
+  bot's pull request, `Code written by:` names the bot. An approval in any other
+  form, or without the review below it, is ignored.
+
+  ```sh
+  gh api repos/JensKSP/kwin-effect-upscale/pulls/<number>/reviews \
+      -f event=COMMENT -f commit_id=<full head commit> -F body=@<file>
+  ```
+
+- **Never record a review that did not run.** The status proves that the comment
+  came from Jens's account, not that the named model reviewed anything. Every
+  agent here posts from that account, so this rule is all that stands between a
+  green status and an unreviewed change.
+
+**Why:** pull requests waited for a service that was never going to answer, and
+the only way past it was an administrator bypass, which skips every other check
+too. A second model catches what the first one takes for granted; a model
+reading its own work repeats its own assumptions, which is why that is the last
+resort.
 
 ## Owner overrides require explicit permission
 

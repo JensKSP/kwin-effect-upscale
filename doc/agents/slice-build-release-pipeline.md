@@ -495,6 +495,29 @@ Hosted file selection is accepted; subsequent revisions still need their own
 checks and review, and documentation-only master-push selection has local test
 coverage but has not yet been observed on GitHub.
 
+### Substitute reviews, 2026-12-19
+
+CodeRabbit does not review PRs opened by bots without a paid seat: asked on #44,
+it answered "Review skipped". The dependency PRs #30, #33, #35 to #37 and #41
+were merged without its approval, and #39 and #44 wait for one that cannot come.
+Jens decided that a Codex or Claude review may take its place, by the model that
+did not write the code where that is possible.
+
+`tools/review_approval.py` now accepts such a review as a comment from Jens's
+account on the exact head and publishes the verdict as `Review approval`. The
+[pull request rules](../pull-requests.md#when-coderabbit-gives-no-verdict) hold
+the procedure. Local regressions cover a silent, dismissed and outdated
+CodeRabbit verdict, objections by either reviewer, replaced, incomplete and
+contradictory notes, and self-review without a reason. Review before the first
+commit found and fixed, among others, that a late CodeRabbit review of an older
+commit hid its objection to the current one.
+
+Open after the merge: in `master`'s protection, replace the required status
+`CodeRabbit approval` with `Review approval`, both from GitHub Actions (app ID
+15368), and leave everything else as it is. Until then nothing publishes the
+old status and no PR can merge. The change needs Jens's permission. Then observe
+a substitute review passing the gate on a real PR.
+
 ### Nightly package and portability failures, 2026-09-19
 
 The nightly went red at `96e036c` and stayed red at `6bfcc78`, in three jobs.
