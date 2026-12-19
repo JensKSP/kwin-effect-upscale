@@ -251,7 +251,14 @@ def scan(codeql: str, languages: tuple[str, ...], suite: str, output: Path) -> C
         database = output / f"{language}-database"
         sarif = output / f"{language}.sarif"
         config = configuration(language, output)
-        run(create(codeql, language, database, output / f"{language}-build", config))
+        build = output / f"{language}-build"
+        # CodeQL sees only what this run compiles. What an earlier scan built
+        # would not be compiled again, and the files left out would be reported
+        # as having no findings. A directory that cannot be removed therefore
+        # ends the scan.
+        if language == "c-cpp" and build.exists():
+            shutil.rmtree(build)
+        run(create(codeql, language, database, build, config))
         run(analyze(codeql, language, database, sarif, suite))
         counted = findings(cast("Report", json.loads(sarif.read_text(encoding="utf-8"))))
         total.update(counted)

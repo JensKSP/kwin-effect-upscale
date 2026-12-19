@@ -581,3 +581,24 @@ FreeBSD. Observed: it passes with the fix, and against the old argument it
 fails naming `etc/xdg/kwinupscalerc`. Not yet observed: a real FreeBSD
 `pkg create` and the in-machine package test, which the next nightly after the
 merge runs, or a manual verify-only nightly dispatch before it.
+
+### A nightly refused over a workflow file, 2026-12-19
+
+The nightly of 326b2ba built and tested every package, then
+[`gh release create` failed](https://github.com/JensKSP/kwin-effect-upscale/actions/runs/50469549343/job/155741053219)
+with `HTTP 403: Resource not accessible by integration` (issue 51). #49 had
+changed `.github/workflows/ci.yml` on `master` three minutes after the run
+started. GitHub documents the refusal for creating and for updating a release,
+and no exception for a tag that already exists, so a versioned release can meet
+it as well. 0.3.0 and 0.4.0 did not: no workflow file had changed when they were
+published.
+
+`tools/publish-release.py` now explains a refused creation or edit by the files
+that differ, and compares them again before it deletes the old nightly, because
+the promotion after that is refused the same way. The moment between that
+comparison and the promotion cannot be closed: the old release holds the tag,
+and changing it instead of deleting it is an update GitHub may refuse as well.
+
+Observed: asked about the real repository, the comparison names `ci.yml` for
+326b2ba and nothing for f43bcba, and the new tests fail against the old
+publisher. Not observed: a real refusal with the new message.

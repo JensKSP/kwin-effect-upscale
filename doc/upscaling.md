@@ -3915,6 +3915,8 @@ against KWin and KDE Frameworks, and a hosted runner has neither, so the scan
 runs where the real build already works. The generated inputs that build
 produces - the build information source, the KConfig classes, the moc and
 resource units and the Wayland protocol sources - are part of the database.
+CodeQL sees only what is compiled while it watches, so every scan builds from
+an empty directory.
 `autotests/resolution_fuzz.cpp` is not: it compiles only in the Clang fuzzing
 configuration, which the sanitizer jobs own. Python and workflow extraction is
 confined to `tools/` and `.github/`, so a scan of this repository does not

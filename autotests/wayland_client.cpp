@@ -128,7 +128,7 @@ void WaylandClient::global(void *data, wl_registry *registry, uint32_t name, con
     }
 }
 
-bool WaylandClient::initialize(bool fullscreen)
+bool WaylandClient::initialize(bool fullscreen, int output)
 {
     m_display = wl_display_connect(nullptr);
     if (!m_display) {
@@ -183,7 +183,7 @@ bool WaylandClient::initialize(bool fullscreen)
     xdg_toplevel_set_app_id(m_toplevel, "org.kde.upscale.integrationtest");
     xdg_toplevel_set_title(m_toplevel, "Upscale integration test");
     if (fullscreen) {
-        xdg_toplevel_set_fullscreen(m_toplevel, nullptr);
+        WaylandClient::fullscreen(true, output);
     }
     wl_surface_commit(m_surface);
     return wl_display_roundtrip(m_display) >= 0;
