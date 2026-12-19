@@ -108,6 +108,11 @@ at the earliest level that can carry it, and moves up only when it cannot.
   text of a settings module without build information. A source under `src/` that
   no target compiles stops the run, because clang-tidy would pass over it in
   silence.
+- CI divides the sources between the jobs `tidy-1` and `tidy-2`, by the number
+  of analyses each source needs. `TIDY_SHARDS` in `tools/ci_scope.py` names the
+  jobs. `run-checks.py tidy` analyses everything at once, and
+  `run-checks.py tidy-1` repeats one job. The `Quality gate` refuses a run
+  without both of them.
 - The file size limit and its check are described with the
   [code conventions](conventions.md#how-big-a-file-may-get).
 

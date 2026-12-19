@@ -8,6 +8,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from ci_scope import TIDY_SHARDS
+
 SCRIPT = runpy.run_path(str(Path(__file__).with_name("job-summary.py")))
 summary = SCRIPT["summary"]
 
@@ -58,6 +60,14 @@ class JobSummaryTest(unittest.TestCase):
         self.assertIn(
             "Tests: no test report", summary("clang", "success", "trixie", "X64", self.build)
         )
+
+    def test_analysis_claims_no_tests(self) -> None:
+        """Clang-tidy runs no test, whole or divided, so no report is missed."""
+        for mode in ("tidy", *TIDY_SHARDS):
+            with self.subTest(mode=mode):
+                text = summary(mode, "success", "trixie", "X64", self.build)
+                self.assertNotIn("Tests:", text)
+                self.assertIn(f"reports-trixie-X64-{mode}`", text)
 
     def test_build_only_says_so(self) -> None:
         """A platform that is only built did not run its tests, and says so."""

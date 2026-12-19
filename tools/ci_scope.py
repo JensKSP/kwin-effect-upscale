@@ -7,6 +7,15 @@ import os
 import subprocess
 from pathlib import PurePosixPath
 
+# clang-tidy is the longest check, so its sources are divided between two jobs.
+# With two, the address sanitizer takes as long; a third would shorten nothing
+# and keep one more of the account's runners from another pull request.
+TIDY_SHARDS = ("tidy-1", "tidy-2")
+
+# The only sets of check jobs a run may have; quality_gate.py accepts no other.
+DOCS_MODES = ["docs"]
+FULL_MODES = ["lint", "gcc", "clang", *TIDY_SHARDS]
+
 
 def documentation(path: str) -> bool:
     """Recognize inert documentation, never a directory-wide code exclusion."""
@@ -43,10 +52,11 @@ def scope(paths: list[str], *, pull_request: bool, master_push: bool = False) ->
             for path in paths
         )
     )
+    modes = DOCS_MODES if docs_only else FULL_MODES
     return {
         "build": str(not docs_only).lower(),
         "packaging": str(packaging).lower(),
-        "modes": json.dumps(["docs"] if docs_only else ["lint", "gcc", "clang", "tidy"]),
+        "modes": json.dumps(modes),
     }
 
 
