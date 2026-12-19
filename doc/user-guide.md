@@ -104,7 +104,7 @@ FSR 1      1440p → 4K      67%      Wayland
 
 | Readout | What it tells you |
 | --- | --- |
-| `FSR 1`, `FSR 1 + RCAS` or `Nearest neighbor` | The filter used to draw the picture. RCAS adds sharpening. |
+| `FSR 1`, `FSR 1 + RCAS` or `Nearest neighbor` | The [filter](#scaling) used to draw the picture. `+ RCAS` adds sharpening; `, sharpened` means the filter sharpened by itself. |
 | `1440p → 4K` | The game supplied 2560 × 1440 pixels for a 3840 × 2160 output. A red input size indicates a mismatch with the request. |
 | `67%` | The game's buffer width as a share of the output width. At this scale, a matching aspect ratio gives about 44% of the pixels. |
 | `4K native` | The game supplied an image the size of the output. |
@@ -151,9 +151,16 @@ remove this limit.
 - For 3D games, start with **Fit to the screen** and **FSR 1**. FSR enlarges
   by up to 2× along each axis. Try **Sharpen the image** and adjust **Strength**
   while looking at fine detail and text.
+- **NVIDIA Image Scaling** has the same 2× limit and its own sharpening.
+  **Snapdragon GSR 1** also sharpens by itself and enlarges by any amount.
+- **Bilinear**, **Bicubic** and **Lanczos** are the classic filters. They
+  enlarge by any amount, and **Sharpen the image** adds RCAS to them too.
 - For pixel art, try **Whole-number multiple** and **Nearest neighbor**.
   Each source pixel becomes a solid block. For example, a 1280 × 720 image
-  fills a 3840 × 2160 screen at 3×. FSR supports only 2× in whole-number mode.
+  fills a 3840 × 2160 screen at 3×. FSR and NVIDIA Image Scaling support only
+  2× in whole-number mode.
+- **xBRZ** redraws the edges of pixel art instead of keeping the blocks. Like
+  **Nearest neighbor**, it never sharpens.
 - Both picture sizes preserve the aspect ratio. Black bars can remain when
   the picture or the chosen factor leaves part of the screen unused.
 

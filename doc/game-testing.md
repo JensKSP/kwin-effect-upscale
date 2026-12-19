@@ -99,7 +99,7 @@ test tools whose compatibility needs individual verification.
 
 To test the Wayland backend with an explicit size, try this command. On a
 4K screen, a 1280 × 720 buffer needs 3× scaling. Choose **Nearest neighbor**
-for that case, as FSR supports at most 2×.
+for that case, as FSR and NVIDIA Image Scaling support at most 2×.
 
 ```bash
 SDL_VIDEODRIVER=wayland supertuxkart --fullscreen --screensize=1280x720
@@ -161,5 +161,7 @@ These projects informed the choice of filters and the design of the plugin.
 [RAVU](https://github.com/bjin/mpv-prescalers) have also been considered as
 additional spatial alternatives.
 
-Upscale currently offers FSR 1 with optional RCAS and a nearest-neighbor
-filter. See [third-party notices](third-party-notices.md) for attribution.
+Upscale currently offers FSR 1, bilinear, bicubic and Lanczos with optional
+RCAS, NVIDIA Image Scaling and Snapdragon GSR 1 with their own sharpening, and
+nearest neighbor and xBRZ for pixel art. See
+[third-party notices](third-party-notices.md) for attribution.
