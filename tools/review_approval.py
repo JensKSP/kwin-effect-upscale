@@ -8,6 +8,7 @@ review by Codex or Claude does, recorded as a review comment that begins with
     Substitute review: approved
     Reviewer: Codex
     Code written by: Claude
+    Base: master
 
 or with "changes requested" in the first line. A model that reviews code it
 wrote itself adds why the other one could not, in this block's next line:
@@ -48,12 +49,19 @@ class Revision(TypedDict):
     sha: str
 
 
+class Base(TypedDict):
+    """The branch a pull request is compared with and merges into."""
+
+    ref: str
+
+
 class PullMetadata(TypedDict):
     """Current pull-request metadata fetched from the base repository."""
 
     number: int
     state: str
     head: Revision
+    base: Base
 
 
 # An arbitrary user naming CodeRabbit in an approval is not the installed app.
@@ -64,7 +72,7 @@ CODERABBIT_ID = 136622811
 # records a review it never ran passes here, and only the rules forbid that.
 OWNER_ID = 56653986
 SUBSTITUTE = "Substitute review"
-FIELDS = {SUBSTITUTE, "Reviewer", "Code written by", "Self-review because"}
+FIELDS = {SUBSTITUTE, "Reviewer", "Code written by", "Base", "Self-review because"}
 REVIEWERS = {"claude", "codex"}
 CONTEXT = "Review approval"
 
@@ -92,41 +100,44 @@ def coderabbit_verdict(reviews: list[Review], head: str) -> bool | None:
     return False if objects else None
 
 
-def note_verdict(body: str) -> bool | None:
-    """Read a substitute review's opening block, or None when it decides nothing.
+def note_verdict(body: str) -> tuple[str, bool | None, str]:
+    """Read who decided what against which base in a substitute review.
 
     An approval counts only when it is complete, says nothing twice or unknown,
-    and is followed by the review it stands for. An objection needs no form.
+    and is followed by the review it stands for; any other decides nothing, which
+    is None. An objection needs no form, but one that repeats a field names no
+    reviewer for certain, so nobody can withdraw it by a later note.
     """
     lines = body.splitlines()
     size = next((number for number, line in enumerate(lines) if not line.strip()), len(lines))
     pairs = [line.partition(":") for line in lines[:size]]
     fields = {name.strip(): value.strip() for name, _, value in pairs}
-    if pairs[0][2].strip().lower() != "approved":
-        return False
-    if (
-        len(fields) != len(pairs)
-        or not {*fields} <= FIELDS
-        or not any(map(str.strip, lines[size:]))
-    ):
-        return None
-    reviewer = fields.get("Reviewer", "").lower()
+    reviewer = fields.get("Reviewer", "").lower() if len(fields) == len(pairs) else ""
     author = fields.get("Code written by", "").lower()
-    if reviewer not in REVIEWERS or not author:
-        return None
-    if reviewer in author and not fields.get("Self-review because"):
-        return None
-    return True
+    base = fields.get("Base", "")
+    if pairs[0][2].strip().lower() != "approved":
+        return reviewer, False, base
+    complete = (
+        reviewer in REVIEWERS
+        and author
+        and base
+        and (reviewer not in author or fields.get("Self-review because"))
+        and {*fields} <= FIELDS
+        and any(map(str.strip, lines[size:]))
+    )
+    return reviewer, True if complete else None, base
 
 
-def substitute_verdict(reviews: list[Review], head: str) -> bool | None:
-    """Return the latest substitute review's decision on this head, or None.
+def substitute_verdicts(reviews: list[Review], head: str, base: str) -> set[bool]:
+    """Return the decision each substitute reviewer holds on this head.
 
     It has to be a comment. GitHub counts an approval from the owner's account
-    as the owner's own review, which no agent may give in his name. A note that
-    decides nothing neither approves nor replaces an earlier decision.
+    as the owner's own review, which no agent may give in his name. A reviewer's
+    later note replaces only its own earlier one against the same base, so that
+    neither the other model nor a review of another diff clears an objection. An
+    approval counts for its own base only, where the head shows what was reviewed.
     """
-    verdicts = [
+    notes = [
         note_verdict(review["body"])
         for review in sorted(reviews, key=lambda review: review["id"])
         if review["user"]["id"] == OWNER_ID
@@ -134,12 +145,17 @@ def substitute_verdict(reviews: list[Review], head: str) -> bool | None:
         and review["commit_id"] == head
         and review["body"].startswith(f"{SUBSTITUTE}:")
     ]
-    return next((verdict for verdict in reversed(verdicts) if verdict is not None), None)
+    held = {
+        (reviewer, reviewed): verdict
+        for reviewer, verdict, reviewed in notes
+        if verdict is not None
+    }
+    return {verdict for (_, reviewed), verdict in held.items() if not verdict or reviewed == base}
 
 
-def approved(reviews: list[Review], head: str) -> bool:
+def approved(reviews: list[Review], head: str, base: str) -> bool:
     """Require an approval of this exact head that no other reviewer contradicts."""
-    verdicts = (coderabbit_verdict(reviews, head), substitute_verdict(reviews, head))
+    verdicts = {coderabbit_verdict(reviews, head), *substitute_verdicts(reviews, head, base)}
     return True in verdicts and False not in verdicts
 
 
@@ -195,10 +211,15 @@ def refresh(repository: str, number: int, head: str) -> bool:
     if pull["state"] != "open" or pull["head"]["sha"] != head:
         return False
     reviews = cast("list[Review]", pages(f"{endpoint}/reviews?per_page=100"))
-    success = approved(reviews, head)
+    base = pull["base"]["ref"]
+    success = approved(reviews, head, base)
     current = cast("PullMetadata", api(endpoint))
-    if current["state"] != "open" or current["head"]["sha"] != head:
-        # Never transfer a previous head's approval to newly pushed code.
+    if (
+        current["state"] != "open"
+        or current["head"]["sha"] != head
+        or current["base"]["ref"] != base
+    ):
+        # Never transfer an approval to newly pushed code or to another base.
         return False
     print(f"PR #{number} ({head}): {'approved' if success else 'awaiting approval'}")
     return success
