@@ -21,6 +21,8 @@ import sys
 import xml.etree.ElementTree as ET  # nosec B405 - Only the report our own ctest wrote is parsed.
 from pathlib import Path
 
+from ci_scope import TIDY_SHARDS
+
 OUTCOMES = {
     "success": "passed",
     "failure": "**failed**",
@@ -76,7 +78,7 @@ def summary(  # noqa: PLR0913 - One argument per fact the job knows about itself
     lines = [f"### {environment} {architecture}: {mode}", "", f"- Checks: {result}"]
     if build_only:
         lines.append("- Tests: not run, this platform is only built")
-    elif mode not in ("lint", "docs", "tidy", "codeql"):
+    elif mode not in ("lint", "docs", "tidy", *TIDY_SHARDS, "codeql"):
         lines.append(f"- Tests: {tests(build / mode / 'runtime-tests.xml')}")
     if mode == "coverage":
         lines.append(f"- Coverage: {coverage(build / mode / 'coverage' / 'summary.json')}")

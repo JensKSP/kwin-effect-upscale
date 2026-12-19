@@ -1,17 +1,22 @@
 # SPDX-FileCopyrightText: 2026 Jens Koehler <kwin-effect-upscale@koehler-speyer.de>
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Regression tests for the container dependency stamp."""
+"""Regression tests for the container dependency stamp and the clang-tidy modes."""
 
+import contextlib
 import hashlib
+import json
+import os
 import runpy
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
+
+from ci_scope import TIDY_SHARDS
 
 ROOT = Path(__file__).resolve().parents[1]
-VERIFY = runpy.run_path(str(Path(__file__).with_name("run-checks.py")))[
-    "verify_container_dependencies"
-]
+SCRIPT = runpy.run_path(str(Path(__file__).with_name("run-checks.py")))
+VERIFY = SCRIPT["verify_container_dependencies"]
 
 CONTAINERFILES = ("trixie", "neon-unstable", "package")
 
@@ -56,6 +61,54 @@ class DependencyStampTest(unittest.TestCase):
             with self.subTest(container=name):
                 text = (ROOT / "containers" / name / "Containerfile").read_text()
                 self.assertIn("/etc/upscale-dependency-stamp", text)
+
+
+class TidyTest(unittest.TestCase):
+    """The modes that run clang-tidy give it the sources, without the tests' copies."""
+
+    def commands(self, mode: str) -> list[tuple[str, ...]]:
+        """Collect what a mode would run on a tree of five sources."""
+        ran: list[tuple[str, ...]] = []
+        with tempfile.TemporaryDirectory() as directory, contextlib.chdir(directory):
+            sources = [Path("src").resolve() / f"{name}.cpp" for name in "abcde"]
+            database = Path("build", mode, "compile_commands.json")
+            for path in (*sources, database):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.touch()
+            database.write_text(json.dumps([{"file": str(source)} for source in sources]))
+            with (
+                patch.dict(os.environ),
+                patch.dict(
+                    SCRIPT["check"].__globals__,
+                    run=lambda *command: ran.append(command),
+                    require_notices=lambda _stage: None,
+                ),
+            ):
+                SCRIPT["check"](mode)
+        return ran
+
+    def analysed(self, mode: str) -> list[str]:
+        """Name the sources a mode hands to run-clang-tidy."""
+        (command,) = [command for command in self.commands(mode) if command[0] == "run-clang-tidy"]
+        self.assertEqual(command[1:4], ("-p", f"build/{mode}", "-quiet"))
+        for pattern in command[4:]:
+            self.assertRegex(pattern, r"^\^/.*/src/[a-e]\\\.cpp\$$")
+        return sorted(Path(pattern).name.replace("\\.cpp$", "") for pattern in command[4:])
+
+    def test_shards_make_the_whole(self) -> None:
+        """Every source is analysed by `tidy`, and by exactly one of the CI jobs."""
+        self.assertEqual(self.analysed("tidy"), list("abcde"))
+        shards = [self.analysed(mode) for mode in TIDY_SHARDS]
+        self.assertTrue(all(shards))
+        self.assertEqual(sorted(source for shard in shards for source in shard), list("abcde"))
+
+    def test_only_the_analysis_goes_without_tests(self) -> None:
+        """The other modes build the tests they run."""
+        for mode, testing in (("gcc", "ON"), *((mode, "OFF") for mode in ("tidy", *TIDY_SHARDS))):
+            with self.subTest(mode=mode):
+                configure = self.commands(mode)[0]
+                self.assertEqual(configure[0], "cmake")
+                self.assertIn(f"-DBUILD_TESTING={testing}", configure)
 
 
 if __name__ == "__main__":

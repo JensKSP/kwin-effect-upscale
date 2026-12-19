@@ -3832,10 +3832,13 @@ includes Clang's security and bug analyzers. Findings fail the check. Container
 package versions follow the distribution so security updates remain available;
 checker versions are pinned.
 
-For PRs and pushes to `master`, `tools/ci_scope.py` selects a reduced path only
-when every changed file is Markdown at the repository root, under `doc/` or
-under `.github/`. It includes deletions and both sides of renames. Unknown paths,
-mixed changes, empty diffs or unavailable comparisons retain full validation.
+`tools/ci_scope.py` knows two reduced paths. For PRs and pushes to `master`, it
+selects only the documentation checks when every changed file is Markdown at the
+repository root, under `doc/` or under `.github/`. For a PR that changes
+`.pre-commit-config.yaml`, alone or with such Markdown, it leaves out clang-tidy
+and the plugin metadata check in the same jobs, which read no hook. It includes
+deletions and both sides of renames. Unknown paths, any other mixed change, empty
+diffs or unavailable comparisons retain full validation.
 The `docs` check group uses pre-commit's native file filtering for both stages;
 history secret scanning, REUSE and whole-tree repository rules still run.
 Tooling regressions use the file patterns in `.pre-commit-config.yaml`, so they
