@@ -100,6 +100,11 @@ def last_base_change(events: list[Event]) -> str:
     return max(changes, default="")
 
 
+def submission(review: Review) -> tuple[str, int]:
+    """Order reviews by when they were given; GitHub numbers them when they are begun."""
+    return review["submitted_at"], review["id"]
+
+
 def coderabbit_verdict(reviews: list[Review], head: str, since: str) -> bool | None:
     """Return the bot's decision on this head, or None when none stands.
 
@@ -119,7 +124,7 @@ def coderabbit_verdict(reviews: list[Review], head: str, since: str) -> bool | N
     ]
     if not decisions:
         return None
-    if max(decisions, key=lambda review: review["id"])["state"] == "APPROVED":
+    if max(decisions, key=submission)["state"] == "APPROVED":
         return True
     objects = any(review["state"] == "CHANGES_REQUESTED" for review in decisions)
     return False if objects else None
@@ -162,18 +167,18 @@ def substitute_verdicts(reviews: list[Review], head: str, since: str) -> set[boo
     clear an objection. An approval counts only when given after since.
     """
     notes = [
-        (*note_verdict(review["body"]), review["submitted_at"])
-        for review in sorted(reviews, key=lambda review: review["id"])
+        review
+        for review in reviews
         if review["user"]["id"] == OWNER_ID
         and review["state"] == "COMMENTED"
         and review["commit_id"] == head
         and review["body"].startswith(f"{SUBSTITUTE}:")
     ]
-    decisions = {
-        reviewer: verdict
-        for reviewer, verdict, submitted in notes
-        if verdict is False or (verdict and submitted > since)
-    }
+    decisions: dict[str, bool] = {}
+    for review in sorted(notes, key=submission):
+        reviewer, verdict = note_verdict(review["body"])
+        if verdict is False or (verdict and review["submitted_at"] > since):
+            decisions[reviewer] = verdict
     return set(decisions.values())
 
 
