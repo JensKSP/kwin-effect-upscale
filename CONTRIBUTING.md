@@ -242,7 +242,7 @@ describes how a build names itself and how a release is made.
 
 Watch CI and review feedback after each push. Investigate findings, fix valid
 issues and explain disagreements with evidence. Both `Quality gate` and
-`CodeRabbit approval` must pass for the current revision. The maintainer reviews
+`Review approval` must pass for the current revision. The maintainer reviews
 contributions and chooses when to merge or enable auto-merge; passing automation
 does not authorize an autonomous merge. See the handbook's
 [review policy](doc/upscaling.md#pull-request-reviews) and the rules for

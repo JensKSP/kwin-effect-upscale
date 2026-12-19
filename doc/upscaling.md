@@ -4054,12 +4054,17 @@ commit and resolution of blocking findings. Automatic code-writing features
 are disabled. The repository's own checks define its documentation requirements;
 CodeRabbit's generic docstring percentage check is disabled.
 
-The `CodeRabbit approval` status verifies an actual approval by the installed
-bot account for the current commit. Review completion alone does not pass it.
-Require this status alongside `Quality gate`, with GitHub Actions as the
-permitted source for both. The approval workflow must already exist on the
-default branch when enabling that requirement; otherwise the bootstrap PR
-cannot produce its required status.
+The `Review approval` status verifies an automated review of the current commit:
+an actual approval by the installed bot account, or, where CodeRabbit gives no
+verdict, a [substitute review](pull-requests.md#when-coderabbit-gives-no-verdict)
+by Codex or Claude, recorded as a review comment from the owner's account.
+Review completion alone does not pass it, and a change request by either one on
+the current commit blocks it. The comment's author and commit are authenticated;
+which model reviewed is the word of whoever posted it, so a substitute is weaker
+evidence than the bot's approval. Require this status alongside `Quality gate`,
+with GitHub Actions as the permitted source for both. The approval workflow must
+already exist on the default branch when enabling that requirement; otherwise the
+bootstrap PR cannot produce its required status.
 
 The **Review event** workflow listens for pull request and review changes.
 It requests no token permissions and runs a single no-op step. When that
@@ -4107,7 +4112,7 @@ override is involved. Agents may prepare and push changes, follow checks and
 address reviews, but must not merge, enqueue a merge or enable auto-merge on
 their own. The owner normally enables GitHub auto-merge in the web interface.
 
-CodeRabbit approval supplements the required `Quality gate` and human ownership
+The automated review supplements the required `Quality gate` and human ownership
 review; it replaces neither. CodeRabbit's explicit `approve` and top-level
 `resolve` commands can bypass its normal approval conditions and require the
 owner's permission for that specific override, just like a GitHub bypass.

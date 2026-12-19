@@ -34,7 +34,7 @@ jobs:
           # Never check out the PR head or consume review-event artifacts.
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
-      - name: Verify current CodeRabbit approvals
+      - name: Verify current review approvals
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 -B tools/review_approval.py --publish

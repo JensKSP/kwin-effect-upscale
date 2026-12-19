@@ -37,10 +37,12 @@ follow it as you follow this file.
   text, and no tool-attribution badges.
 - The exceptions: `.coderabbit.yaml`, for the review approval gate only (it
   authorizes no other tool configuration and no autonomous merge or fix
-  actions), and in the README the CodeRabbit review badge and the contributor
+  actions), in the README the CodeRabbit review badge and the contributor
   note, which discloses the use of Codex and Claude and the expectations of
-  code quality and human responsibility. Jens approved the first two on
-  2026-09-18.
+  code quality and human responsibility, and on a pull request the opening
+  lines of a [substitute review](doc/pull-requests.md#when-coderabbit-gives-no-verdict),
+  which name the model that reviewed and the one that wrote the code. Jens
+  approved the first two on 2026-09-18 and the last on 2026-12-19.
 - Before committing, look at what is actually staged (`git status`,
   `git diff --cached`) and drop anything outside these exceptions.
 
