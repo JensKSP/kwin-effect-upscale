@@ -60,6 +60,31 @@ class ExtractionTest(unittest.TestCase):
                 self.assertIn("--source-root=.", command)
 
 
+class RepeatedScanTest(unittest.TestCase):
+    """A second scan in the same checkout covers as much as the first."""
+
+    def test_cpp_is_compiled_afresh(self) -> None:
+        """Objects an earlier scan left would hide their sources from CodeQL."""
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            left = output / "c-cpp-build" / "upscale.cpp.o"
+            left.parent.mkdir()
+            left.touch()
+            present: list[bool] = []
+
+            def record(command: list[str]) -> None:
+                """Stand in for CodeQL, noting what each step finds on disk."""
+                present.append(left.exists())
+                for argument in command:
+                    if argument.startswith("--output="):
+                        Path(argument.removeprefix("--output=")).write_text('{"runs": []}')
+
+            scan = SCANNER["scan"]
+            with mock.patch.dict(scan.__globals__, {"run": record}):
+                scan("codeql", ("c-cpp",), SUITES[0], output)
+            self.assertEqual(present, [False, False])
+
+
 class PathFilterTest(unittest.TestCase):
     """A scan of this repository must not become a scan of its own tools."""
 
