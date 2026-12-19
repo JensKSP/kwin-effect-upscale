@@ -100,6 +100,14 @@ at the earliest level that can carry it, and moves up only when it cannot.
   `python3 -B tools/run-checks.py tidy`, which configures `build/tidy` and runs
   `run-clang-tidy` over everything under `src/`. Its config is static analysis
   and naming, never formatting; formatting is clang-format's alone.
+- That build is configured without the tests. clang-tidy analyses a source once
+  for every target that compiles it, and most tests compile the plugin's sources
+  again, which by December 2026 made 354 analyses of 73 sources and took CI up
+  to 65 minutes. The sources are analysed as they ship. Code that only a test's
+  definitions enable is not: in December 2026 that was one line, the version
+  text of a settings module without build information. A source under `src/` that
+  no target compiles stops the run, because clang-tidy would pass over it in
+  silence.
 - The file size limit and its check are described with the
   [code conventions](conventions.md#how-big-a-file-may-get).
 
