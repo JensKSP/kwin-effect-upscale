@@ -68,3 +68,28 @@ void UpscaleDisplayTest::followsAReplacedRenderLoop()
     QCOMPARE(rate(), 100.0);
 #endif
 }
+
+// KWin replaces the loops of all screens at once, and the pointer or the game
+// may move to another screen before the display hears of it. What it measures
+// there has nothing to do with the loop that went.
+void UpscaleDisplayTest::keepsTheRateOfAnotherScreen()
+{
+#if UPSCALE_REGION_API
+    QSKIP("an output's render loop cannot be replaced from outside this KWin");
+#else
+    ReplaceableLoopOutput left;
+    ReplaceableLoopOutput right;
+    left.replaceLoop();
+    right.replaceLoop();
+    UpscaleDisplay display;
+    display.measure(&left);
+    left.replaceLoop();
+    display.measure(&right);
+    right.present(20, std::chrono::milliseconds(20));
+
+    QCoreApplication::sendPostedEvents();
+    UpscaleSnapshot snapshot;
+    display.applyMeasurements(snapshot, nullptr, &right);
+    QCOMPARE(snapshot.presentedRate, 50.0);
+#endif
+}

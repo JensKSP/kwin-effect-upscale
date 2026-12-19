@@ -26,6 +26,7 @@ private Q_SLOTS:
     void displayShowsTheState();
     void perGameDisplaySettings();
     void followsAReplacedRenderLoop();
+    void keepsTheRateOfAnotherScreen();
 
 private:
     QImage paint(UpscaleDisplay &display);

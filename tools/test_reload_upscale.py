@@ -116,6 +116,23 @@ class ReloadTest(unittest.TestCase):
         self.assertEqual(active, {"blur"})
         self.assertEqual(loaded, [])
 
+    def test_off_is_refused_while_another_copy_appears(self) -> None:
+        """A copy KWin loads during the unload leaves the effect on."""
+        active = {"upscale_reload_0123", "blur"}
+
+        def bus(method: str, *arguments: str) -> str:
+            if method == "loadedEffects":
+                return "\n".join(sorted(active))
+            active.discard(arguments[0])
+            active.add("upscale")
+            return ""
+
+        with (
+            mock.patch.dict(switch_off.__globals__, {"bus": bus}),
+            self.assertRaisesRegex(RuntimeError, "another copy meanwhile: upscale$"),
+        ):
+            switch_off()
+
 
 if __name__ == "__main__":
     unittest.main()
