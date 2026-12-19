@@ -13,8 +13,9 @@ SPDX-License-Identifier: GPL-2.0-or-later
 The `kwin-effect-upscale` plugin runs inside KWin, KDE Plasma's compositor.
 Launch the game as usual, including from Steam. A game profile tells KWin
 how to request a smaller image.
-When the game supplies one, KWin enlarges it with AMD FSR 1 or nearest-neighbor
-scaling. Other applications keep their usual display mode.
+When the game supplies one, KWin enlarges it with AMD FSR 1 or another
+[filter you choose](doc/user-guide.md#scaling). Other applications keep their
+usual display mode.
 
 [Download](#downloads) · [Player's guide](doc/user-guide.md) ·
 [Game tests](doc/game-testing.md) · [Build from source](doc/building.md) ·
@@ -90,9 +91,11 @@ keep normal Steam launch settings and play without a separate compositor.
   windows. The [shipped profiles](src/plugins/upscale/kwinupscalerc) include
   SuperTuxKart, Extreme Tux Racer and Wreckfest. Results depend on the
   actual game, renderer and runtime.
-- **Picture controls.** Choose render resolution per game, use FSR 1 with
-  optional RCAS sharpening, or pair nearest-neighbor filtering with integer
-  scaling for pixel art. The filter processes the entire frame, including text.
+- **Picture controls.** Choose render resolution and filter per game: FSR 1,
+  NVIDIA Image Scaling, Snapdragon GSR 1, bilinear, bicubic or Lanczos, each
+  with optional sharpening. For pixel art, pair nearest-neighbor filtering with
+  integer scaling, or try xBRZ. The filter processes the entire frame,
+  including text.
 - **HDR and variable refresh rate.** [Tests on an RTX 5090](doc/upscaling.md#hdr-and-variable-refresh-rate)
   covered SDR, PQ and scRGB games on an HDR monitor with adaptive sync active.
   More GPUs, televisions, games and input devices still need
