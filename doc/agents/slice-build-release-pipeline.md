@@ -482,21 +482,20 @@ coverage but has not yet been observed on GitHub.
 
 ### Substitute reviews, 2026-12-19
 
-The external review service used until then did not review PRs opened by bots:
-asked on #44, it answered "Review skipped". The dependency PRs #30, #33, #35
+The external review service did not review PRs opened by bots without a paid
+seat: asked on #44, it answered "Review skipped". The dependency PRs #30, #33, #35
 to #37 and #41 were merged without its approval, and #39 and #44 waited for one
-that could not come. Jens decided that a Codex or
-Claude review may give the approval, by the model that did not write the code
-where that is possible, and on the same day dropped the service altogether. Its
-configuration, its README badge and its verdict in the gate are removed.
+that could not come. Jens decided that a Codex or Claude review may take its
+place, by the model that did not write the code where that is possible.
 
-`tools/review_approval.py` accepts such a review as a comment from Jens's
-account on the exact head and publishes the verdict as `Review approval`. The
-[pull request rules](../pull-requests.md#substitute-reviews) hold the procedure.
-Local regressions cover objections by either reviewer, replaced, incomplete and
+Since #45 `tools/review_approval.py` accepts such a review as a comment from
+Jens's account on the exact head and publishes the verdict as `Review approval`.
+The [pull request rules](../pull-requests.md#substitute-reviews) hold the
+procedure. Local regressions covered a silent, dismissed and outdated verdict of
+the service, objections by either reviewer, replaced, incomplete and
 contradictory notes, and self-review without a reason. Review before the first
-commit found and fixed, among others, that a late review of an older commit hid
-its reviewer's objection to the current one. The reviews of `ac7b94b`,
+commit found and fixed, among others, that a late review by the service of an
+older commit hid its objection to the current one. Its reviews of `ac7b94b`,
 `57fbe21` and `57449b2` (#45) led to three more rules: only a pull request into
 `master` earns the status, and one into another branch does not hold it back; a
 change of base voids the approvals given before it, which the gate reads from
@@ -505,14 +504,20 @@ objection. Considered and kept: a pull request opened for a head that an earlier
 closed one had approved starts with that status, because the same commit into the
 same branch is the change that was reviewed.
 
-On 2026-12-19 Jens permitted replacing the required approval status in
-`master`'s protection with `Review approval` and leaving everything else as it
-was. Nothing else was to be merged before that was done: a run of the old gate
-that started before the merge of #45 could still have published the old status
-for a new head. Read back after #45 was merged: the protection requires `Quality gate` and
-`Review approval`, both from GitHub Actions (app ID 15368), with strict
-up-to-date checking. The gate then published `Review approval` as successful
-for #34, #39, #40 and #46, each on a substitute review of its current head.
+Jens permitted on 2026-12-19 that the required approval status in `master`'s
+protection be replaced with `Review approval`, both from GitHub Actions (app ID
+15368), with everything else left as it was. Nothing else was to be merged before
+that was done. The old status was no longer published by then, and one that was
+still green belonged to a head `master` had left behind, but a run of the old
+gate that started before the merge could still have published one for a new head.
+Read back after the merge: the protection requires `Quality gate` and `Review
+approval`, both from GitHub Actions, with strict up-to-date checking. The gate
+then published `Review approval` as successful for #34, #39, #40 and #46, each on
+a substitute review of its current head.
+
+On the same day Jens dropped the service altogether. Its configuration, its
+README badge and its verdict in the gate are removed. The regressions now cover
+with two models, and with other accounts, what they covered with the service.
 
 ### Nightly package and portability failures, 2026-09-19
 
