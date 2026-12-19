@@ -66,7 +66,7 @@ def refusal(files: list[str], commit: str, *, nightly: bool) -> str:
         else "Publish it with a token that may change workflows."
     )
     return (
-        f"Not published: {', '.join(files)} changed on the default branch after {commit}, "
+        f"Not published: {commit} and the default branch differ in {', '.join(files)}, "
         "and GitHub then refuses a release made with a workflow's token. " + outcome
     )
 
@@ -311,8 +311,10 @@ def main() -> None:
             notes.write(guide + ("\n\n" + body if body else "\n"))
             written = notes.name
         edit = ("gh", "release", "edit", draft, "--notes-file", written)
-        change(repository, commit, *edit, nightly=nightly)
-        Path(written).unlink()
+        try:
+            change(repository, commit, *edit, nightly=nightly)
+        finally:
+            Path(written).unlink()
     # The old nightly remains downloadable until the replacement's assets have
     # been uploaded and checked. A failure before here leaves it untouched.
     if nightly and tag in releases:

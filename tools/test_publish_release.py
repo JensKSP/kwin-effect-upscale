@@ -52,7 +52,7 @@ elif args[0] == "api" and "/contents/" in args[1]:
     # The workflow files of the built commit, or of the default branch. A merge
     # can change one before the draft is created, or later, during the upload.
     built = "?ref=" in args[1]
-    changed = mode in ("workflow", "invalid", "limited")
+    changed = mode in ("workflow", "tagged-workflow", "invalid", "limited")
     changed = changed or (mode == "late-workflow" and Path("uploaded").exists())
     print(json.dumps(["ci.yml", "old" if built or not changed else "new"]))
     if mode == "added-workflow" and not built:
@@ -61,13 +61,16 @@ elif args[0] == "api":
     if mode == "api":
         sys.exit(1)
     print(json.dumps(["nightly", False]))
-    print(json.dumps(["v0.1.0", False]))
+    if mode != "tagged-workflow":
+        print(json.dumps(["v0.1.0", False]))
 elif args[1] == "create" and mode in ("workflow", "create"):
     sys.exit("HTTP 403: Resource not accessible by integration")
 elif args[1] == "create" and mode == "invalid":
     sys.exit("HTTP 422: Validation Failed")
 elif args[1] == "create" and mode == "limited":
     sys.exit("HTTP 403: API rate limit exceeded")
+elif args[1] == "create" and mode == "tagged-workflow":
+    sys.exit("HTTP 404: Not Found")
 elif args[1] == "edit" and mode == "late-workflow":
     sys.exit("HTTP 403: Resource not accessible by integration")
 elif args[1] == "delete":
@@ -141,9 +144,18 @@ elif args[1] == "download":
                 (self.root / "uploaded").unlink(missing_ok=True)
                 result = self.publish(failure)
                 self.assertNotEqual(result.returncode, 0)
-                self.assertIn("ci.yml changed on the default branch", result.stderr)
+                self.assertIn("the default branch differ in ci.yml", result.stderr)
                 self.assertIn("Nothing already published has changed", result.stderr)
                 self.assertNotIn("Traceback", result.stderr)
+
+    def test_refused_tagged_release_says_what_it_takes(self) -> None:
+        """No later run replaces a tagged release, and GitHub may answer 404."""
+        result = self.publish("tagged-workflow", channel="release")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("HTTP 404", result.stderr)
+        self.assertIn("the default branch differ in ci.yml", result.stderr)
+        self.assertIn("Publish it with a token that may change workflows", result.stderr)
+        self.assertFalse(any(call[:2] == ["release", "upload"] for call in self.calls()))
 
     def test_refused_notes_are_explained_too(self) -> None:
         """Editing the draft's notes is the first update after a long upload."""
@@ -152,7 +164,7 @@ elif args[1] == "download":
         self.assertNotEqual(result.returncode, 0)
         self.assertTrue(any(call[:2] == ["release", "edit"] for call in self.calls()))
         self.assertIn("HTTP 403", result.stderr)
-        self.assertIn("ci.yml changed on the default branch", result.stderr)
+        self.assertIn("the default branch differ in ci.yml", result.stderr)
         self.assertFalse(any(call[:2] == ["release", "delete"] for call in self.calls()))
 
     def test_other_failure_is_not_blamed_on_a_workflow_file(self) -> None:
