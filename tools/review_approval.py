@@ -40,7 +40,15 @@ class Review(TypedDict):
     user: Reviewer
     state: str
     commit_id: str
+    submitted_at: str
     body: str
+
+
+class Event(TypedDict):
+    """What GitHub recorded as done to a pull request, and when."""
+
+    event: str
+    created_at: str
 
 
 class Revision(TypedDict):
@@ -78,15 +86,27 @@ REVIEWERS = {"claude", "codex"}
 # say which base it was given for, so it is never given for another: a pull
 # request that is retargeted to this one then brings no approval along.
 PROTECTED_BASE = "master"
+# A pull request gets another base by hand, or when its base branch is deleted.
+BASE_CHANGES = {"base_ref_changed", "automatic_base_change_succeeded"}
 CONTEXT = "Review approval"
 
 
-def coderabbit_verdict(reviews: list[Review], head: str) -> bool | None:
+def last_base_change(events: list[Event]) -> str:
+    """Return when the pull request last got another base, or "" if it never did.
+
+    GitHub writes every time in the same form, in which a later one is greater.
+    """
+    changes = (event["created_at"] for event in events if event["event"] in BASE_CHANGES)
+    return max(changes, default="")
+
+
+def coderabbit_verdict(reviews: list[Review], head: str, since: str) -> bool | None:
     """Return the bot's decision on this head, or None when none stands.
 
     Only this head's decisions count: a review of an older commit can arrive
     late, and must not hide an objection to the current one. Neither may a
-    dismissal hide an earlier objection that was never dismissed itself.
+    dismissal hide an earlier objection that was never dismissed itself. An
+    approval counts only when given after since, the last change of base.
     """
     decisions = [
         review
@@ -95,6 +115,7 @@ def coderabbit_verdict(reviews: list[Review], head: str) -> bool | None:
         and review["user"]["type"] == "Bot"
         and review["commit_id"] == head
         and review["state"] in {"APPROVED", "CHANGES_REQUESTED", "DISMISSED"}
+        and (review["state"] != "APPROVED" or review["submitted_at"] > since)
     ]
     if not decisions:
         return None
@@ -132,28 +153,40 @@ def note_verdict(body: str) -> tuple[str, bool | None]:
     return reviewer, True if complete else None
 
 
-def substitute_verdicts(reviews: list[Review], head: str) -> set[bool]:
+def substitute_verdicts(reviews: list[Review], head: str, since: str) -> set[bool]:
     """Return the decision each substitute reviewer holds on this head.
 
     It has to be a comment. GitHub counts an approval from the owner's account
     as the owner's own review, which no agent may give in his name. A reviewer's
     later note replaces only its own earlier one, so that the other model cannot
-    clear an objection.
+    clear an objection. An approval counts only when given after since.
     """
     notes = [
-        note_verdict(review["body"])
+        (*note_verdict(review["body"]), review["submitted_at"])
         for review in sorted(reviews, key=lambda review: review["id"])
         if review["user"]["id"] == OWNER_ID
         and review["state"] == "COMMENTED"
         and review["commit_id"] == head
         and review["body"].startswith(f"{SUBSTITUTE}:")
     ]
-    return set({reviewer: verdict for reviewer, verdict in notes if verdict is not None}.values())
+    decisions = {
+        reviewer: verdict
+        for reviewer, verdict, submitted in notes
+        if verdict is False or (verdict and submitted > since)
+    }
+    return set(decisions.values())
 
 
-def approved(reviews: list[Review], head: str) -> bool:
-    """Require an approval of this exact head that no other reviewer contradicts."""
-    verdicts = {coderabbit_verdict(reviews, head), *substitute_verdicts(reviews, head)}
+def approved(reviews: list[Review], head: str, since: str = "") -> bool:
+    """Require an approval of this exact head that no other reviewer contradicts.
+
+    One given before the base last changed, at since, was of another diff.
+    An objection still holds, until its reviewer approves for the new base.
+    """
+    verdicts = {
+        coderabbit_verdict(reviews, head, since),
+        *substitute_verdicts(reviews, head, since),
+    }
     return True in verdicts and False not in verdicts
 
 
@@ -217,7 +250,8 @@ def refresh(repository: str, number: int, head: str) -> bool:
     if not eligible(cast("PullMetadata", api(endpoint)), head):
         return False
     reviews = cast("list[Review]", pages(f"{endpoint}/reviews?per_page=100"))
-    success = approved(reviews, head)
+    events = cast("list[Event]", pages(f"repos/{repository}/issues/{number}/events?per_page=100"))
+    success = approved(reviews, head, last_base_change(events))
     if not eligible(cast("PullMetadata", api(endpoint)), head):
         # Never transfer an approval to newly pushed code or to another base.
         return False
@@ -226,16 +260,23 @@ def refresh(repository: str, number: int, head: str) -> bool:
 
 
 def refresh_all(repository: str, *, write: bool) -> None:
-    """Combine same-commit PRs: a commit status cannot distinguish their numbers."""
+    """Combine same-commit PRs: a commit status cannot distinguish their numbers.
+
+    All of those into the protected branch have to be approved. One into another
+    branch never can be, and has no say in what is merged into this one.
+    """
     pulls = cast("list[PullMetadata]", pages(f"repos/{repository}/pulls?state=open&per_page=100"))
+    known: dict[str, int] = {}
     groups: dict[str, list[int]] = {}
     for pull in pulls:
-        groups.setdefault(pull["head"]["sha"], []).append(pull["number"])
+        known.setdefault(pull["head"]["sha"], pull["number"])
+        if pull["base"]["ref"] == PROTECTED_BASE:
+            groups.setdefault(pull["head"]["sha"], []).append(pull["number"])
     # Clear every known head before reading reviews. If a subsequent API call
     # fails, no previously successful verdict survives for those heads.
     if write:
-        for head, numbers in groups.items():
-            publish(repository, numbers[0], head, "pending")
+        for head, number in known.items():
+            publish(repository, groups.get(head, [number])[0], head, "pending")
     for head, numbers in groups.items():
         results = [refresh(repository, number, head) for number in numbers]
         if write and all(results):

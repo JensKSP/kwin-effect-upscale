@@ -114,11 +114,14 @@ begins: the merge is his, always.
   substitute review posted from Jens's account. It tracks one revision: a review
   has to approve the exact head, so every push clears the status and it has to
   be earned again. Only a pull request into `master` earns it, because a status
-  stays on the commit when the pull request gets another base. Nor does a review
-  by CodeRabbit say which base it read, so push a new head after changing the
-  base, before asking for a review. A change request on the head blocks it,
-  whichever reviewer made it. Waiting for it is part of watching the pull
-  request.
+  stays on the commit when the pull request gets another base. Changing the base
+  voids every approval given before, which was of another diff. A review still
+  running at that moment is of that diff too, so push a new head after the
+  change, before asking for the next review. A change request on the head blocks
+  it, whichever reviewer made it and whatever the base was. Another pull request
+  into `master` with the same head is the same change, and the status holds for
+  both; while both are open, each needs its own approval. Waiting for the status
+  is part of watching the pull request.
 - Before handing back completed work, report the latest check and review status
   and any remaining findings. If a service, permission or reviewer is blocking
   progress, record the blocker in the slice document and tell the user rather

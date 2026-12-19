@@ -510,10 +510,14 @@ the procedure. Local regressions cover a silent, dismissed and outdated
 CodeRabbit verdict, objections by either reviewer, replaced, incomplete and
 contradictory notes, and self-review without a reason. Review before the first
 commit found and fixed, among others, that a late CodeRabbit review of an older
-commit hid its objection to the current one. CodeRabbit's reviews of `ac7b94b`
-and `57fbe21` (#45) led to two more rules: only a pull request into `master`
-earns the status, by a review against `master`, and only the model that objected
-can clear its objection.
+commit hid its objection to the current one. CodeRabbit's reviews of `ac7b94b`,
+`57fbe21` and `57449b2` (#45) led to three more rules: only a pull request into
+`master` earns the status, and one into another branch does not hold it back; a
+change of base voids the approvals given before it, which the gate reads from
+the pull request's events; and only the model that objected can clear its
+objection. Considered and kept: a pull request opened for a head that an earlier,
+closed one had approved starts with that status, because the same commit into the
+same branch is the change that was reviewed.
 
 Open after the merge: in `master`'s protection, replace the required status
 `CodeRabbit approval` with `Review approval`, both from GitHub Actions (app ID
