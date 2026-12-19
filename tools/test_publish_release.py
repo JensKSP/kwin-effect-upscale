@@ -45,13 +45,15 @@ if args[:3] == ["api", "--method", "PATCH"]:
     state = Path("promotion-attempts")
     count = int(state.read_text()) + 1 if state.exists() else 1
     state.write_text(str(count))
-    if mode == "promotion" or (mode == "transient" and count < 3):
+    refused = mode == "workflow-after-deletion" and Path("deleted").exists()
+    if refused or mode == "promotion" or (mode == "transient" and count < 3):
         sys.exit(1)
 elif args[0] == "api" and "/contents/" in args[1]:
     # The workflow files of the built commit, or of the default branch. A merge
     # can change one before the draft is created, or later, during the upload.
     built = "?ref=" in args[1]
-    changed = mode == "workflow" or (mode == "late-workflow" and Path("uploaded").exists())
+    changed = mode in ("workflow", "invalid")
+    changed = changed or (mode == "late-workflow" and Path("uploaded").exists())
     print(json.dumps(["ci.yml", "old" if built or not changed else "new"]))
     if mode == "added-workflow" and not built:
         print(json.dumps(["added.yml", "new"]))
@@ -62,6 +64,12 @@ elif args[0] == "api":
     print(json.dumps(["v0.1.0", False]))
 elif args[1] == "create" and mode in ("workflow", "create"):
     sys.exit("HTTP 403: Resource not accessible by integration")
+elif args[1] == "create" and mode == "invalid":
+    sys.exit("HTTP 422: Validation Failed")
+elif args[1] == "edit" and mode == "late-workflow":
+    sys.exit("HTTP 403: Resource not accessible by integration")
+elif args[1] == "delete":
+    Path("deleted").touch()
 elif args[1] == "upload":
     if mode == "upload":
         sys.exit(1)
@@ -135,12 +143,33 @@ elif args[1] == "download":
                 self.assertIn("The published nightly stays", result.stderr)
                 self.assertNotIn("Traceback", result.stderr)
 
-    def test_other_refusal_is_not_blamed_on_a_workflow_file(self) -> None:
-        """A creation refused for another reason keeps GitHub's own error."""
-        result = self.publish("create")
+    def test_refused_notes_are_explained_too(self) -> None:
+        """Editing the draft's notes is the first update after a long upload."""
+        (self.assets / "kwin-effect-upscale_0.1.0.trixie_amd64.deb").write_bytes(b"package")
+        result = self.publish("late-workflow")
         self.assertNotEqual(result.returncode, 0)
+        self.assertTrue(any(call[:2] == ["release", "edit"] for call in self.calls()))
         self.assertIn("HTTP 403", result.stderr)
-        self.assertNotIn("changed on the default branch", result.stderr)
+        self.assertIn("ci.yml changed on the default branch", result.stderr)
+        self.assertFalse(any(call[:2] == ["release", "delete"] for call in self.calls()))
+
+    def test_other_failure_is_not_blamed_on_a_workflow_file(self) -> None:
+        """Another error stands as it is, also while a workflow file differs."""
+        for failure, reported in (("create", "HTTP 403"), ("invalid", "HTTP 422")):
+            with self.subTest(failure=failure):
+                result = self.publish(failure)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(reported, result.stderr)
+                self.assertNotIn("Not published:", result.stderr)
+
+    def test_merge_after_the_deletion_leaves_a_way_to_publish(self) -> None:
+        """The one moment left: the draft stays, and the error says what it takes."""
+        result = self.publish("workflow-after-deletion")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("only a token that may change workflows", result.stderr)
+        self.assertIn("retry promotion with: gh api --method PATCH", result.stderr)
+        deleted = [call[2] for call in self.calls() if call[:2] == ["release", "delete"]]
+        self.assertEqual(deleted, ["nightly"])
 
     def test_workflow_file_only_on_the_default_branch_does_not_matter(self) -> None:
         """GitHub asks what the released commit adds or modifies, not what it lacks."""

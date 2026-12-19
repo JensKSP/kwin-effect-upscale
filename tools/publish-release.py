@@ -8,6 +8,7 @@ import json
 import os
 import shlex
 import subprocess
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -70,6 +71,25 @@ def refusal(files: list[str], commit: str, *, nightly: bool) -> str:
     )
 
 
+# The two ways GitHub documents for refusing a token that may not change workflows.
+REFUSED = ("HTTP 403", "HTTP 404")
+
+
+def change(repository: str, commit: str, *command: str, nightly: bool) -> None:
+    """Create or edit a release, and explain a refusal over workflow files."""
+    try:
+        subprocess.run(command, check=True, capture_output=True, text=True)
+    except subprocess.CalledProcessError as error:
+        # GitHub's own words come first. Any other error is theirs alone to
+        # explain, whatever has changed on the default branch.
+        print(error.stderr, end="", file=sys.stderr, flush=True)
+        if any(status in error.stderr for status in REFUSED):
+            files = outdated_workflows(repository, commit)
+            if files:
+                raise SystemExit(refusal(files, commit, nightly=nightly)) from error
+        raise
+
+
 def promote(repository: str, release_id: int, tag: str, commit: str) -> None:
     """Retry the idempotent final update and report a precise recovery command."""
     # Address the release by ID: a successful update with a lost response has
@@ -95,6 +115,8 @@ def promote(repository: str, release_id: int, tag: str, commit: str) -> None:
             if attempt == attempts - 1:
                 message = (
                     "Release promotion failed after three attempts. "
+                    "If a workflow file changed on the default branch meanwhile, "
+                    "only a token that may change workflows can promote it. "
                     "The assets were verified; retry promotion with: " + shlex.join(command)
                 )
                 raise RuntimeError(message) from error
@@ -264,13 +286,7 @@ def main() -> None:
             command.extend(["--prerelease", "--notes", f"Development build from commit {commit}."])
         else:
             command.extend(["--verify-tag", "--generate-notes"])
-        try:
-            run(*command)
-        except subprocess.CalledProcessError as error:
-            files = outdated_workflows(repository, commit)
-            if files:
-                raise SystemExit(refusal(files, commit, nightly=nightly)) from error
-            raise
+        change(repository, commit, *command, nightly=nightly)
     run(
         "gh",
         "release",
@@ -293,13 +309,17 @@ def main() -> None:
         with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False) as notes:
             notes.write(guide + ("\n\n" + body if body else "\n"))
             written = notes.name
-        run("gh", "release", "edit", draft, "--notes-file", written)
+        edit = ("gh", "release", "edit", draft, "--notes-file", written)
+        change(repository, commit, *edit, nightly=nightly)
         Path(written).unlink()
     # The old nightly remains downloadable until the replacement's assets have
     # been uploaded and checked. A failure before here leaves it untouched.
     if nightly and tag in releases:
         # The promotion below is refused like the creation above, and a merge
         # during the upload must not cost the nightly that is still published.
+        # One in the moment after this check still does: the old release has
+        # to go before its tag is free, and GitHub offers no exchange of the
+        # two. The promotion's error then says how to publish the draft.
         files = outdated_workflows(repository, commit)
         if files:
             raise SystemExit(refusal(files, commit, nightly=nightly))

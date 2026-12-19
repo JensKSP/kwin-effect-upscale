@@ -593,8 +593,12 @@ and no exception for a tag that already exists, so a versioned release can meet
 it as well. 0.3.0 and 0.4.0 did not: no workflow file had changed when they were
 published.
 
-`tools/publish-release.py` now explains a refused creation by the files that
-differ, and asks again before it deletes the old nightly, because the promotion
-after that is refused the same way. Observed: asked about the real repository it
-names `ci.yml` for 326b2ba and nothing for f43bcba, and the new tests fail
-against the old publisher. Not observed: a real refusal with the new message.
+`tools/publish-release.py` now explains a refused creation or edit by the files
+that differ, and compares them again before it deletes the old nightly, because
+the promotion after that is refused the same way. The moment between that
+comparison and the promotion cannot be closed: the old release holds the tag,
+and changing it instead of deleting it is an update GitHub may refuse as well.
+
+Observed: asked about the real repository, the comparison names `ci.yml` for
+326b2ba and nothing for f43bcba, and the new tests fail against the old
+publisher. Not observed: a real refusal with the new message.
