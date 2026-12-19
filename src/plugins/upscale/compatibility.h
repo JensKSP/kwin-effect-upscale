@@ -43,6 +43,7 @@
 #elif defined(__cpp_lib_expected)
 #define UPSCALE_PRESENTATION_API 1
 #include "core/backendoutput.h"
+#include "core/outputlayer.h"
 #else
 #define UPSCALE_PRESENTATION_API 0
 #endif
@@ -180,6 +181,29 @@ inline std::unique_ptr<GLTexture> allocateFloatTexture(const QSize &size)
     return allocateTexture(size, GL_RGBA32F);
 }
 
+#if UPSCALE_REGION_API && UPSCALE_PRESENTATION_API
+// The output a backend drives owned its render loop until KWin gave the loops
+// to the compositor. The compositor keeps them to itself, but hands each one to
+// the layers it draws that output with, and every output has a primary layer.
+// A template for the same reason validShader() is one, down to the layer's
+// type: an older KWin's layers have no renderLoop() either.
+template<typename Backend>
+inline RenderLoop *backendRenderLoop(Backend *output)
+{
+    if constexpr (requires { output->renderLoop(); }) {
+        return output->renderLoop();
+    } else {
+        const auto layers = output->compatibleOutputLayers();
+        for (const auto *layer : layers) {
+            if (layer && layer->type() == OutputLayerType::Primary) {
+                return layer->renderLoop();
+            }
+        }
+        return nullptr;
+    }
+}
+#endif
+
 /**
  * Whether the filter can work in the destination's own encoding.
  *
@@ -201,7 +225,7 @@ inline RenderLoop *upscaleRenderLoop(UpscaleOutput *output)
     Q_UNUSED(output)
     return nullptr;
 #elif UPSCALE_REGION_API
-    return output && output->backendOutput() ? output->backendOutput()->renderLoop() : nullptr;
+    return output && output->backendOutput() ? backendRenderLoop(output->backendOutput()) : nullptr;
 #else
     return output ? output->renderLoop() : nullptr;
 #endif
