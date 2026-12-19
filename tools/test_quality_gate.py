@@ -6,7 +6,7 @@ import copy
 import json
 import unittest
 
-from ci_scope import DOCS_MODES, FULL_MODES
+from ci_scope import BUILD_MODES, DOCS_MODES, FULL_MODES
 from quality_gate import passed
 
 
@@ -40,7 +40,7 @@ class QualityGateTest(unittest.TestCase):
         """Allow only deliberately skipped jobs, never failed or absent checks."""
         for build, packaging in ((True, True), (True, False), (False, False)):
             expected = results(build=build, packaging=packaging)
-            self.assertTrue(passed(expected))
+            self.assertTrue(passed(expected, pull_request=True))
             for job in expected:
                 for result in ("failure", "cancelled", "skipped", "success", "", None):
                     with self.subTest(build=build, packaging=packaging, job=job, result=result):
@@ -49,20 +49,32 @@ class QualityGateTest(unittest.TestCase):
                             del actual[job]
                         else:
                             actual[job]["result"] = result
-                        self.assertEqual(passed(actual), result == expected[job]["result"])
+                        self.assertEqual(
+                            passed(actual, pull_request=True), result == expected[job]["result"]
+                        )
 
     def test_every_check_job_was_started(self) -> None:
         """A job that was never started cannot fail, so its absence must."""
-        for missing in FULL_MODES:
-            with self.subTest(missing=missing):
-                modes = [mode for mode in FULL_MODES if mode != missing]
-                self.assertFalse(passed(results(build=True, packaging=False, modes=modes)))
-        self.assertFalse(passed(results(build=True, packaging=False, modes=DOCS_MODES)))
-        self.assertFalse(passed(results(build=False, packaging=False, modes=FULL_MODES)))
+        for pull_request in (True, False):
+            for missing in FULL_MODES:
+                with self.subTest(pull_request=pull_request, missing=missing):
+                    modes = [mode for mode in FULL_MODES if mode != missing]
+                    actual = results(build=True, packaging=False, modes=modes)
+                    self.assertFalse(passed(actual, pull_request=pull_request))
+            for build, modes in ((True, DOCS_MODES), (False, BUILD_MODES), (False, FULL_MODES)):
+                with self.subTest(pull_request=pull_request, build=build, modes=modes):
+                    actual = results(build=build, packaging=False, modes=modes)
+                    self.assertFalse(passed(actual, pull_request=pull_request))
+
+    def test_only_a_pull_request_leaves_clang_tidy_out(self) -> None:
+        """Master, the nightly and a release are never published without it."""
+        reduced = results(build=True, packaging=False, modes=BUILD_MODES)
+        self.assertTrue(passed(reduced, pull_request=True))
+        self.assertFalse(passed(reduced, pull_request=False))
 
     def test_missing_or_invalid_scope(self) -> None:
         """A missing scope cannot grant permission to skip the expensive jobs."""
-        self.assertFalse(passed({}))
+        self.assertFalse(passed({}, pull_request=True))
         docs = json.dumps(DOCS_MODES)
         for outputs in (
             None,
@@ -74,4 +86,4 @@ class QualityGateTest(unittest.TestCase):
         ):
             actual = results(build=False, packaging=False)
             actual["commits"]["outputs"] = outputs
-            self.assertFalse(passed(actual))
+            self.assertFalse(passed(actual, pull_request=True))
