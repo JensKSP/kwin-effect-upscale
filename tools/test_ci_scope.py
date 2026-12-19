@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from ci_scope import changed_files, main, scope
+from ci_scope import FULL_MODES, changed_files, main, scope
 from git_fixture import detach
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -51,8 +51,9 @@ class ScopeTest(unittest.TestCase):
             with self.subTest(path=path):
                 selected = scope(["README.md", path], pull_request=True)
                 self.assertEqual(selected["build"], "true")
-                self.assertEqual(json.loads(selected["modes"]), ["lint", "gcc", "clang", "tidy"])
+                self.assertEqual(json.loads(selected["modes"]), FULL_MODES)
         self.assertEqual(scope([], pull_request=True)["build"], "true")
+        self.assertEqual(json.loads(scope([], pull_request=True)["modes"]), FULL_MODES)
 
     def test_publication_and_manual_are_full(self) -> None:
         """Nightly, release and manual runs retain complete validation."""
@@ -78,6 +79,7 @@ class ScopeTest(unittest.TestCase):
                 main()
             self.assertIn("build=true\n", output.getvalue())
             self.assertIn("packaging=true\n", output.getvalue())
+            self.assertIn(f"modes={json.dumps(FULL_MODES)}\n", output.getvalue())
 
     def test_real_rename_and_deletion(self) -> None:
         """A source renamed into documentation or deleted still requires builds."""

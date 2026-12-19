@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 Jens Koehler <kwin-effect-upscale@koehler-speyer.de>
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Regression tests for the container dependency stamp and the clang-tidy mode."""
+"""Regression tests for the container dependency stamp and the clang-tidy modes."""
 
 import contextlib
 import hashlib
@@ -11,6 +11,8 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+
+from ci_scope import TIDY_SHARDS
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = runpy.run_path(str(Path(__file__).with_name("run-checks.py")))
@@ -62,7 +64,7 @@ class DependencyStampTest(unittest.TestCase):
 
 
 class TidyTest(unittest.TestCase):
-    """The mode that runs clang-tidy gives it the sources, without the tests' copies."""
+    """The modes that run clang-tidy give it the sources, without the tests' copies."""
 
     def commands(self, mode: str) -> list[tuple[str, ...]]:
         """Collect what a mode would run on a tree of five sources."""
@@ -93,13 +95,16 @@ class TidyTest(unittest.TestCase):
             self.assertRegex(pattern, r"^\^/.*/src/[a-e]\\\.cpp\$$")
         return sorted(Path(pattern).name.replace("\\.cpp$", "") for pattern in command[4:])
 
-    def test_every_source_is_analysed(self) -> None:
-        """Nothing under src/ is left out."""
+    def test_shards_make_the_whole(self) -> None:
+        """Every source is analysed by `tidy`, and by exactly one of the CI jobs."""
         self.assertEqual(self.analysed("tidy"), list("abcde"))
+        shards = [self.analysed(mode) for mode in TIDY_SHARDS]
+        self.assertTrue(all(shards))
+        self.assertEqual(sorted(source for shard in shards for source in shard), list("abcde"))
 
     def test_only_the_analysis_goes_without_tests(self) -> None:
         """The other modes build the tests they run."""
-        for mode, testing in (("gcc", "ON"), ("tidy", "OFF")):
+        for mode, testing in (("gcc", "ON"), *((mode, "OFF") for mode in ("tidy", *TIDY_SHARDS))):
             with self.subTest(mode=mode):
                 configure = self.commands(mode)[0]
                 self.assertEqual(configure[0], "cmake")

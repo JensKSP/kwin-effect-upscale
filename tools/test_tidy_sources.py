@@ -1,13 +1,14 @@
 # SPDX-FileCopyrightText: 2026 Jens Koehler <kwin-effect-upscale@koehler-speyer.de>
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Check that clang-tidy is given every source."""
+"""Check that no source is lost when clang-tidy's work is divided."""
 
 import json
 import tempfile
 import unittest
+from collections import Counter
 from pathlib import Path
 
-from tidy_sources import NOT_BUILT_HERE, commands
+from tidy_sources import NOT_BUILT_HERE, commands, share
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -56,6 +57,26 @@ class CommandsTest(unittest.TestCase):
         """An exception outlives the file it was made for only by mistake."""
         for name in NOT_BUILT_HERE:
             self.assertTrue((ROOT / "src" / name).is_file(), name)
+
+
+class ShareTest(unittest.TestCase):
+    """The shares together are the whole, whatever their number."""
+
+    def test_every_source_exactly_once(self) -> None:
+        """Nothing is analysed twice or forgotten."""
+        sources = {f"{number}.cpp": 1 + number % 3 for number in range(73)}
+        for parts in (1, 2, 3, 80):
+            with self.subTest(parts=parts):
+                found = Counter(
+                    source for part in range(parts) for source in share(sources, part, parts)
+                )
+                self.assertEqual(found, Counter(sources.keys()))
+
+    def test_balanced_by_commands(self) -> None:
+        """A source with many commands counts for as many sources with one."""
+        sources = {"many.cpp": 4, "a.cpp": 1, "b.cpp": 1, "c.cpp": 1, "d.cpp": 1}
+        self.assertEqual(share(sources, 0, 2), ["many.cpp"])
+        self.assertEqual(share(sources, 1, 2), ["a.cpp", "b.cpp", "c.cpp", "d.cpp"])
 
 
 if __name__ == "__main__":

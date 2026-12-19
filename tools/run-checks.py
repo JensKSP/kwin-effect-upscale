@@ -11,8 +11,8 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from ci_scope import changed_files, scope
-from tidy_sources import commands
+from ci_scope import TIDY_SHARDS, changed_files, scope
+from tidy_sources import commands, share
 
 # Written by the maintained Containerfiles from the debian/control they
 # installed. Absent outside those images, where there is nothing to compare.
@@ -54,9 +54,12 @@ def hook(name: str, stage: str = "manual") -> None:
     run("pre-commit", "run", name, "--all-files", "--hook-stage", stage)
 
 
-def analyse(build: Path) -> None:
-    """Run clang-tidy over every source under src/."""
-    sources = sorted(commands(build / "compile_commands.json", Path("src")))
+def analyse(mode: str, build: Path) -> None:
+    """Run clang-tidy over every source under src/, or over one CI job's share."""
+    part = TIDY_SHARDS.index(mode) if mode in TIDY_SHARDS else 0
+    parts = len(TIDY_SHARDS) if mode in TIDY_SHARDS else 1
+    sources = share(commands(build / "compile_commands.json", Path("src")), part, parts)
+    print(f"{mode} analyses {len(sources)} sources", flush=True)
     patterns = [f"^{re.escape(source)}$" for source in sources]
     run("run-clang-tidy", "-p", str(build), "-quiet", *patterns)
 
@@ -72,6 +75,7 @@ def check(mode: str, *, build_only: bool = False) -> None:
     build = Path("build") / mode
     build.mkdir(parents=True, exist_ok=True)
     os.environ["UPSCALE_BUILD_DIR"] = str(build.resolve())
+    tidy = mode == "tidy" or mode in TIDY_SHARDS
     definitions = [
         "-DCMAKE_BUILD_TYPE=Debug",
         "-DCMAKE_COMPILE_WARNING_AS_ERROR=ON",
@@ -79,7 +83,7 @@ def check(mode: str, *, build_only: bool = False) -> None:
         # and most tests compile the plugin's sources again: 354 analyses of 73
         # files, nearly all of the same code. Without the tests it sees them as
         # they ship, once for the effect and once for its settings module.
-        f"-DBUILD_TESTING={'OFF' if mode == 'tidy' else 'ON'}",
+        f"-DBUILD_TESTING={'OFF' if tidy else 'ON'}",
         f"-DCMAKE_CXX_COMPILER={'g++' if mode in ('gcc', 'coverage') else 'clang++'}",
     ]
     if shutil.which("ccache"):
@@ -98,8 +102,8 @@ def check(mode: str, *, build_only: bool = False) -> None:
     run("cmake", "--build", str(build))
     if build_only:
         return
-    if mode == "tidy":
-        analyse(build)
+    if tidy:
+        analyse(mode, build)
         run("python3", "-B", "tools/check-plugin-metadata.py")
         return
     hook("upscale-render-tests")
@@ -129,7 +133,7 @@ def main() -> None:
     """Provide a complete local run and the same individually selectable CI jobs."""
     modes = ("lint", "gcc", "clang", "tidy", "coverage", "address", "thread")
     parser = argparse.ArgumentParser(description=__doc__)
-    selectable = (*modes, "docs", "codeql", "all")
+    selectable = (*modes, *TIDY_SHARDS, "docs", "codeql", "all")
     parser.add_argument("mode", choices=selectable, default="all", nargs="?")
     parser.add_argument("--base", default=os.environ.get("UPSCALE_CHECK_BASE", ""))
     parser.add_argument(
