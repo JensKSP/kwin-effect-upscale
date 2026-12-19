@@ -147,6 +147,9 @@ or Claude then takes its place.
   like CodeRabbit's: fix the valid ones, explain the others, and review again
   after a push or when the pull request gets another base. The reviewer gives
   the verdict; the agent that wrote the code records it and does not soften it.
+  Only the model that objected can withdraw its objection to a head, in a later
+  review of its own against the same base; the other model's approval does not
+  clear it.
 - **Record it as a review comment on that head**, never as a GitHub approval:
   GitHub would count an approval from Jens's account as his own review. The
   comment begins with these lines, then an empty line and the findings, with
@@ -156,12 +159,14 @@ or Claude then takes its place.
   Substitute review: approved
   Reviewer: Codex
   Code written by: Claude
+  Base: master
   ```
 
   The first line says `changes requested` while valid findings are open. A
-  self-review adds `Self-review because:` and the reason as a fourth line. For a
-  bot's pull request, `Code written by:` names the bot. An approval in any other
-  form, or without the review below it, is ignored.
+  self-review adds `Self-review because:` and the reason as a fifth line. For a
+  bot's pull request, `Code written by:` names the bot. `Base:` is the branch
+  the pull request merges into. An approval in any other form, for another base,
+  or without the review below it, is ignored.
 
   ```sh
   gh api repos/JensKSP/kwin-effect-upscale/pulls/<number>/reviews \
