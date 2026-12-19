@@ -74,7 +74,8 @@ Only Debian Trixie has been tested on physical hardware. Kubuntu, Fedora,
 openSUSE and Arch have container checks. FreeBSD has been checked in a
 virtual machine and remains untested on physical hardware.
 
-All builds are beta software. A KWin update requires a matching build.
+The project is in beta; release 0.4.0 was still published as an alpha. A KWin
+update requires a matching build.
 [Release assets](https://github.com/JensKSP/kwin-effect-upscale/releases/latest)
 include versioned packages and checksums. The
 [nightly](https://github.com/JensKSP/kwin-effect-upscale/releases/tag/nightly)

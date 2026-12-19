@@ -38,8 +38,9 @@ See [hardware limits and fallback behaviour](upscaling.md#fitting-a-request-to-w
 
 Choose your distribution and architecture in [Downloads](../README.md#downloads).
 Start with the latest release. Nightly packages track development and their
-contents change. Both are beta builds. Only Debian Trixie has been tested
-on physical hardware. The other targets use containers or a FreeBSD VM.
+contents change. The project is in beta; release 0.4.0 was still published as
+an alpha. Only Debian Trixie has been tested on physical hardware. The other
+targets use containers or a FreeBSD VM.
 
 Open a terminal in the download directory. To verify the build provenance,
 use a GitHub CLI with `gh attestation` support and the filename you downloaded.
