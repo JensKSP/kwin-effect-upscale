@@ -138,6 +138,8 @@ private Q_SLOTS:
     void keepsAConstantColour();
     void keepsEachCorner_data();
     void keepsEachCorner();
+    void sharpensWithoutAHighlight_data();
+    void sharpensWithoutAHighlight();
     void followsItsKernel_data();
     void followsItsKernel();
     void reproducesARamp_data();
@@ -236,6 +238,47 @@ void UpscaleRenderFilterTest::keepsEachCorner()
             }
         }
     }
+}
+
+void UpscaleRenderFilterTest::sharpensWithoutAHighlight_data()
+{
+    addFilterColumn(filters);
+    QTest::newRow("FSR") << UpscaleFilter::Fsr;
+}
+
+// One pixel of five times reference white on grey, in linear light. RCAS may
+// raise a pixel to the end of its encoding, which for linear light is without
+// end: nothing it draws may be brighter than the pixel is. Odd sizes put an
+// output pixel exactly on the bright one.
+void UpscaleRenderFilterTest::sharpensWithoutAHighlight()
+{
+    QFETCH(UpscaleFilter, filter);
+    if (!upscaleFilterSharpensWithRcas(filter)) {
+        return;
+    }
+    const QSize inputSize(7, 7);
+    const QSize outputSize = upscaleFilterAtMostTwice(filter) ? QSize(11, 11) : QSize(21, 21);
+#if UPSCALE_REGION_API
+    const TransferFunction transfer(TransferFunction::linear, 0, ColorDescription::sRGB->referenceLuminance());
+#else
+    const TransferFunction transfer(TransferFunction::linear, 0, ColorDescription::sRGB.referenceLuminance());
+#endif
+    const std::vector<float> input = picture(inputSize, [](int x, int y, int) {
+        return x == 3 && y == 3 ? 5.0 : 0.5;
+    });
+    const auto draw = [&](double strength) {
+        return m_fixture.render(input, inputSize, outputSize, transfer, strength, unlimitedRegion(), OutputTransform::Normal, {}, filter);
+    };
+    const std::vector<float> plain = draw(0);
+    const std::vector<float> sharpened = draw(1);
+    QCOMPARE(sharpened.size(), size_t(outputSize.width()) * size_t(outputSize.height()) * 4);
+    QCOMPARE(plain.size(), sharpened.size());
+    double moved = 0;
+    for (size_t index = 0; index < sharpened.size(); ++index) {
+        QVERIFY2(sharpened[index] > -1e-3F && sharpened[index] < 5.005F, qPrintable(QString::number(sharpened[index])));
+        moved += std::abs(sharpened[index] - plain[index]);
+    }
+    QVERIFY(moved > 0.1);
 }
 
 void UpscaleRenderFilterTest::followsItsKernel_data()

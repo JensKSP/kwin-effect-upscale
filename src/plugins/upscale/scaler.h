@@ -73,7 +73,16 @@ public:
     explicit UpscaleScaler(ItemRenderer *renderer);
     ~UpscaleScaler();
 
+    /** Make what every filter draws with; false when that cannot be had. */
     bool initialize();
+    /**
+     * What to draw with where @p filter was chosen, sharpened by @p strength:
+     * that filter or, where this driver refuses a program it needs, nearest
+     * neighbour, which KWin's own shader draws. The picture keeps its size and
+     * place then, and with them all that was asked of the client and what the
+     * pointer follows.
+     */
+    UpscaleFilter available(UpscaleFilter filter, double strength);
     // The picture at @p picture's own size, captured from @p surface, the
     // window's own, with what lies on it: the two are one unless the picture
     // is a subsurface covering the window, which is then captured over the
@@ -83,6 +92,7 @@ public:
     // Input uses the destination colour description. Kept separate from
     // capture so colour and sampling can be tested
     // with floating-point fixtures without a window-system buffer import.
+    // False for a filter that is not available(), and where a buffer is not.
     bool renderTexture(const RenderTarget &target, const RenderViewport &viewport, GLTexture *input,
                        const UpscaleDrawing &drawing, const UpscaleRegion &region);
 
@@ -98,7 +108,7 @@ private:
         std::unique_ptr<GLFramebuffer> framebuffer;
     };
 
-    bool scale(const RenderTarget &target, const RenderViewport &viewport, GLTexture *input,
+    void scale(const RenderTarget &target, const RenderViewport &viewport, GLTexture *input,
                const UpscaleDrawing &drawing, const UpscaleRegion &region);
     void sharpen(const RenderTarget &target, const RenderViewport &viewport,
                  const UpscaleRectF &destination, const UpscaleRegion &region, double strength);

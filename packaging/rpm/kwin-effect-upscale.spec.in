@@ -15,7 +15,7 @@ Name:           kwin-effect-upscale
 Version:        @VERSION@
 Release:        1%{?dist}
 Summary:        KWin effect that upscales fullscreen windows
-License:        GPL-2.0-or-later AND MIT
+License:        GPL-2.0-or-later AND MIT AND BSD-3-Clause
 URL:            https://github.com/JensKSP/kwin-effect-upscale
 Source0:        %{name}-%{version}.tar.gz
 

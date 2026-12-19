@@ -30,6 +30,7 @@ set(upscale_SOURCES
     snapshot_headsup.cpp
     snapshot_metrics.cpp
     upscale.cpp
+    upscale_failure.cpp
     upscale_over.cpp
     upscale_display.cpp
     windowidentity.cpp

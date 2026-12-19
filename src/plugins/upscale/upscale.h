@@ -149,15 +149,41 @@ private:
     /** Auto's Wayland half for the selected window, or giving its scale back. */
     void askForSmallerBuffer(UpscaleOutput *output, EffectWindow *candidate, const UpscaleApplication *claimed);
     bool autoWaiting() const;
-    // Refused windows are independent. Output colour/configuration changes
-    // and window output changes invalidate their refusal without reconfiguration.
-    QList<QPointer<EffectWindow>> m_unsupportedColors;
+    // Refused windows are independent, and each is refused on the output it was
+    // painted on alone. A colour or configuration change of that output ends the
+    // refusal without reconfiguration.
+    struct ColorRefusal
+    {
+        QPointer<EffectWindow> window;
+        QPointer<UpscaleOutput> output;
+    };
+    QList<ColorRefusal> m_unsupportedColors;
+    bool colorsRefused(EffectWindow *window) const;
     bool m_failed = false;
+    bool cannotDraw(EffectWindow *window) const;
+    UpscaleRefusal refusalOf(EffectWindow *window) const;
+    void rememberFailure();
+    void rememberUnsupportedColors(EffectWindow *window);
+    void forgetUnsupportedColors(UpscaleOutput *output = nullptr);
+    void giveBackWhatCannotBeDrawn(UpscaleOutput *output);
     // The largest texture this GPU will allocate, read from the driver rather
     // than assumed. The scaler needs one at the destination size.
     int m_maximumTexture = 0;
     ItemRenderer *m_renderer = nullptr;
-    QHash<EffectWindow *, QSize> m_renderedInputs;
+    // The buffer each window's last frame enlarged, the filter chosen for it
+    // and what drew it: the profile that answers for the window can change
+    // before the next frame.
+    struct Rendered
+    {
+        QSize input;
+        UpscaleFilter chosen = UpscaleFilter::Fsr;
+        UpscaleFilter filter = UpscaleFilter::Fsr;
+        double sharpening = 0;
+    };
+    QHash<EffectWindow *, Rendered> m_renderedInputs;
+    void rememberRendered(EffectWindow *window, const Rendered &rendered);
+    // Filters the log has named as refused since the settings were last applied.
+    QList<UpscaleFilter> m_refusedFilters;
     // Why the last paint pass over the candidate could not be replaced. It
     // describes one frame rather than the window, so it is diagnostic only and
     // never keeps the next frame from being scaled.

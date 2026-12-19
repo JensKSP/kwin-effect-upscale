@@ -39,7 +39,8 @@
 // capture is sampled nearest and OpenGL ES 3.0 has no gather, and so is the
 // bilinear base tap; edgeSharpness is a uniform the effect's strength sets;
 // and in a linear destination the filter runs on the working encoding shifted
-// into -1 to 1, with its output kept in that range rather than in 0 to 1.
+// into -1 to 1, with each channel kept between the four texels around the
+// sample rather than in 0 to 1.
 
 uniform sampler2D sampler;
 uniform vec2 inputSize;
@@ -52,14 +53,7 @@ out vec4 fragColor;
 // Qualcomm's thresholds are differences on a signal that fills zero to one,
 // which an encoded destination is. The working encoding spends its lower half
 // on negative linear values, so ordinary content spans about a third of it;
-// in 2 * value - 1, as RCAS runs there, its differences are twice as large and
-// the bound on the result is the encoding's own.
-#ifdef UPSCALE_DIRECT
-const float signalFloor = 0.0;
-#else
-const float signalFloor = -1.0;
-#endif
-
+// in 2 * value - 1, as RCAS runs there, its differences are twice as large.
 vec3 sampleInput(ivec2 pixel)
 {
     vec3 texel = texelFetch(sampler, clamp(pixel, ivec2(0), ivec2(inputSize) - 1), 0).rgb;
@@ -151,7 +145,17 @@ void main()
         // smooth high contrast input
         deltaY = clamp(deltaY, -23.0 / 255.0, 23.0 / 255.0);
 
-        color.xyz = clamp(color.xyz + deltaY, signalFloor, 1.0);
+#ifdef UPSCALE_DIRECT
+        color.xyz = clamp(color.xyz + deltaY, 0.0, 1.0);
+#else
+        // The correction is found in green and moves every channel. Near the
+        // ends of the working encoding the same step is an enormous amount of
+        // light, so a bright channel that does not change here at all would
+        // come out as a highlight nothing in the picture has.
+        vec3 low = min(min(c00, c10), min(c01, c11));
+        vec3 high = max(max(c00, c10), max(c01, c11));
+        color.xyz = clamp(color.xyz + deltaY, low, high);
+#endif
     }
 
 #ifdef UPSCALE_DIRECT

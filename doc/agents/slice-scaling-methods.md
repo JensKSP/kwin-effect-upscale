@@ -225,6 +225,50 @@ Jens and the TV, and never run at the same time as container checks.
   programs (75 s under the sanitizers on a normal runner; dropping a third of
   the rows changed nothing without a shader cache), so the test has a 300 s
   bound of its own instead of the runner's default of 120 s.
+- [x] Second review of #40 before its merge, 2026-12-19. Found valid and fixed,
+  each with a test that fails without the fix where none is said to be missing:
+  - In linear light a step near the end of the working encoding is an enormous
+    amount of light. GSR's one correction for all channels could take a bright
+    channel there, and RCAS a bright pixel, after the classic filters and after
+    FSR as it had since before this slice: one pixel of five times reference
+    white came out at ten million times. GSR now keeps each channel between the
+    four texels around the sample, and RCAS draws nothing brighter than it
+    read. Destinations with an encoding of their own are unchanged.
+  - NIS's linear mode divided by a luma that a negative channel, or a negative
+    texel beside a positive one, can cancel. It divides by the luma of the
+    magnitudes the colour was interpolated from, NVIDIA's own number where none
+    is negative.
+  - NIS at zero sharpening still limited its empty mask, by a luma that
+    overshoots below zero beside an edge, and moved the picture by it.
+  - One shader the driver refuses stopped the whole effect. Now nearest
+    neighbour draws the picture where a program of the chosen filter is missing,
+    its own or the one RCAS sharpens it with: KWin has that shader, the size and
+    place stay as they were, and the developer information and the log name the
+    filter it replaces. Refusing only the windows that chose the filter was
+    tried first and dropped, because everything a client had been asked for or
+    told then had to be taken back, on Wayland and on X11.
+  - A window the effect finds it cannot draw, for its output's colours or a
+    failed allocation, kept the smaller size Auto had asked for and stayed in a
+    corner of its screen. It gets its size back, is not asked again there, the
+    status goes on naming the colours, and the pointer's mapping ends. Moved to
+    another output it is asked again: the refusal was kept for the window alone,
+    although the handbook said otherwise. There is no test that the mapping ends
+    at once, that a failed allocation does the same as unsupported colours, or
+    that the status and the log name the filters of the last frame; the fallback
+    and its one warning were seen in a session made to refuse FSR.
+  - A refusal by a filter's range names the filter, the heads-up display the one
+    that is off, and a frame-time summary the samples that were not scaled.
+  - The RPM, Arch and FreeBSD packages name BSD-3-Clause, and the README and the
+    conventions every licence the shaders have.
+
+  Considered and kept: a client's rounding of half the output, 1919 for 1920,
+  fills it, as it has with FSR.
+
+  Run on the resulting code, with #34 and #45 in it: both lint stages; the
+  Trixie suite with GCC and with Clang (38 tests each); the builds against KWin
+  master with both compilers; tidy on the changed files; the sessions of
+  crashing games, on Wayland and on X11; and in the conformance machine the 27
+  production cases and SuperTuxKart's six presentations.
 - [ ] Full acceptance on wzpc with Jens: image comparison, HDR, VRR, cost.
 
 ## Sources

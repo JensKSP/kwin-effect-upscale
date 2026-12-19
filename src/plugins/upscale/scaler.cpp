@@ -31,6 +31,7 @@ namespace KWin
 UpscaleScaler::UpscaleScaler(ItemRenderer *renderer)
     : m_renderer(renderer)
 {
+    ensureResources();
 }
 UpscaleScaler::~UpscaleScaler() = default;
 UpscaleScaler::Buffer::Buffer() = default;
@@ -99,17 +100,29 @@ GLShader *UpscaleScaler::program(UpscaleFilter filter, bool direct)
     return direct ? programs.direct.get() : programs.working.get();
 }
 
+UpscaleFilter UpscaleScaler::available(UpscaleFilter filter, double strength)
+{
+    if (filter == UpscaleFilter::Nearest) {
+        return filter;
+    }
+    const bool sharpener = strength <= 0 || !upscaleFilterSharpensWithRcas(filter) || (m_rcas && m_rcasDirect);
+    // One that can be had for one kind of destination alone is refused for
+    // both, so that which output drew first does not decide it. KWin logs what
+    // the compiler said.
+    return sharpener && program(filter, false) && program(filter, true) ? filter : UpscaleFilter::Nearest;
+}
+
 bool UpscaleScaler::initialize()
 {
-    ensureResources();
     m_rcas = loadShader(QStringLiteral(":/effects/upscale/shaders/sharpen.frag"));
     m_rcasDirect = loadShader(QStringLiteral(":/effects/upscale/shaders/sharpen.frag"), true);
     QImage black(1, 1, QImage::Format_RGB32);
     black.fill(Qt::black);
     m_black = GLTexture::upload(black);
-    // FSR is the default, and its programs are compiled now so that a driver
-    // that cannot compile them is found before the first frame needs them.
-    return m_black && m_rcas && m_rcasDirect && program(UpscaleFilter::Fsr, false) && program(UpscaleFilter::Fsr, true);
+    // FSR is the default, and its programs are compiled now, before the first
+    // frame needs them. Without them the scaler can still draw; see available().
+    program(UpscaleFilter::Fsr, false);
+    return m_black != nullptr;
 }
 
 void UpscaleScaler::setColorUniforms(GLShader *shader, const RenderTarget &target)
@@ -196,15 +209,12 @@ void UpscaleScaler::bars(const RenderViewport &viewport, const UpscaleRectF &fra
 // RCAS to sharpen in place afterwards, which is the order AMD specifies and
 // the only one RCAS supports; otherwise, and for a filter that sharpens as part
 // of itself, it draws straight to the destination.
-bool UpscaleScaler::scale(const RenderTarget &target, const RenderViewport &viewport, GLTexture *input,
+void UpscaleScaler::scale(const RenderTarget &target, const RenderViewport &viewport, GLTexture *input,
                           const UpscaleDrawing &drawing, const UpscaleRegion &region)
 {
     const QSize outputSize = (drawing.destination.size() * viewport.scale()).toSize();
     const bool direct = upscaleFiltersDirectly(targetColors(target));
     GLShader *filter = program(drawing.filter, direct);
-    if (!filter) {
-        return false;
-    }
     const bool intermediate = upscaleRcasFollows(drawing);
     const ShaderBinder binder(filter);
     upscaleSetFilterUniforms(filter, drawing, input->size(), outputSize, targetColors(target), intermediate);
@@ -215,7 +225,7 @@ bool UpscaleScaler::scale(const RenderTarget &target, const RenderViewport &view
     }
     if (!intermediate) {
         draw(filter, input, viewport, drawing.destination, region);
-        return true;
+        return;
     }
     const RenderTarget scaledTarget(m_scaled.framebuffer.get());
     const UpscaleRectF rectangle(QPointF(), outputSize);
@@ -223,7 +233,6 @@ bool UpscaleScaler::scale(const RenderTarget &target, const RenderViewport &view
     GLFramebuffer::pushFramebuffer(m_scaled.framebuffer.get());
     draw(filter, input, scaledViewport, rectangle, unlimitedRegion());
     GLFramebuffer::popFramebuffer();
-    return true;
 }
 
 // RCAS, which sharpens without scaling and only ever runs on what a filter
@@ -248,7 +257,7 @@ bool UpscaleScaler::renderTexture(const RenderTarget &target, const RenderViewpo
 {
     const UpscaleRectF &destination = drawing.destination;
     const bool sharpening = upscaleRcasFollows(drawing);
-    if (!supportsUpscaleColors(targetColors(target))) {
+    if (!supportsUpscaleColors(targetColors(target)) || available(drawing.filter, drawing.strength) != drawing.filter) {
         return false;
     }
     const bool scissoring = glIsEnabled(GL_SCISSOR_TEST);
@@ -293,9 +302,7 @@ bool UpscaleScaler::renderTexture(const RenderTarget &target, const RenderViewpo
 
     // The input is opaque. Blending stays off, as set above, also where KWin's
     // item renderer enabled it for a buffer with an unused alpha channel.
-    if (!scale(target, viewport, input, drawing, region)) {
-        return false;
-    }
+    scale(target, viewport, input, drawing, region);
     if (sharpening) {
         sharpen(target, viewport, destination, region, drawing.strength);
     }

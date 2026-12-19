@@ -134,8 +134,10 @@ inline UpscalePicture upscaleFittedPicture(UpscaleSize input, UpscaleSize output
 /**
  * Where a supplied @p input goes on an @p output of that many device pixels.
  *
- * FSR and NIS enlarge by more than one and at most two on either axis; the
- * others by any amount above one, and Integer by one as well, which centres a
+ * FSR and NIS enlarge by more than one and at most two, which the axis that
+ * fills first decides: the other may pass it by the part of a pixel a client
+ * rounded away, 1919 × 1080 filling 3840 × 2160 as 1920 × 1080 does. The
+ * others enlarge by any amount above one, and Integer by one as well, which centres a
  * smaller picture without enlarging it. What cannot be honoured says why: a
  * picture no smaller than its output, one FSR or NIS would have to enlarge
  * more than twice, one no whole factor fits, and FSR or NIS asked for a whole

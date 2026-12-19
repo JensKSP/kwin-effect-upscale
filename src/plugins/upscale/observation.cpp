@@ -80,6 +80,24 @@ static void describeOutput(UpscaleSnapshot &state, UpscaleOutput *output)
     state.nearestReachable = nearestReachable(state);
 }
 
+// What the client is and what it supplied. Which window system it speaks
+// decides which requests can reach it at all, so it is recorded for every
+// window, refused or not. It is constant for a window's lifetime.
+static void describeClient(UpscaleSnapshot &state, EffectWindow *window)
+{
+    state.windowArea = window->frameGeometry();
+    if (window->isWaylandClient()) {
+        state.windowSystem = UpscaleWindowSystem::Wayland;
+    } else if (window->isX11Client()) {
+        state.windowSystem = UpscaleWindowSystem::X11;
+    }
+    if (SurfaceItem *surface = upscalePictureSurface(window)) {
+        state.supplied = upscaleSuppliedSize(surface);
+        state.format = describeSuppliedFormat(surface);
+        state.bufferKind = suppliedBufferKind(surface);
+    }
+}
+
 UpscaleSnapshot UpscaleEffect::snapshot(EffectWindow *window, const RenderTarget *target) const
 {
     UpscaleSnapshot state;
@@ -115,20 +133,17 @@ UpscaleSnapshot UpscaleEffect::snapshot(EffectWindow *window, const RenderTarget
     if (UpscaleOutput *output = window->screen()) {
         describeOutput(state, output);
     }
-    // Which window system the client speaks decides which requests can reach
-    // it at all, so it is recorded for every window, refused or not. Both are
-    // constant for a window's lifetime.
-    state.windowArea = window->frameGeometry();
-    if (window->isWaylandClient()) {
-        state.windowSystem = UpscaleWindowSystem::Wayland;
-    } else if (window->isX11Client()) {
-        state.windowSystem = UpscaleWindowSystem::X11;
-    }
-    if (SurfaceItem *surface = upscalePictureSurface(window)) {
-        state.supplied = upscaleSuppliedSize(surface);
-        state.format = describeSuppliedFormat(surface);
-        state.bufferKind = suppliedBufferKind(surface);
-        state.scaling = m_renderedInputs.contains(window) && m_renderedInputs.value(window) == state.supplied;
+    describeClient(state, window);
+    // A window refused since its last frame is no longer scaled, and what drew
+    // that frame is what is reported, not what would draw the next.
+    const auto rendered = m_renderedInputs.constFind(window);
+    if (state.refusal == UpscaleRefusal::None && rendered != m_renderedInputs.constEnd() && rendered->input == state.supplied) {
+        state.scaling = true;
+        state.filter = rendered->filter;
+        state.sharpening = rendered->sharpening;
+        if (rendered->chosen != rendered->filter) {
+            state.refusedFilter = rendered->chosen;
+        }
     }
 
     // Colour is a property of the frame being painted. Outside a paint pass,

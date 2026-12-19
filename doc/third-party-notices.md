@@ -25,7 +25,8 @@ Changed from AMD's reference: the arithmetic is written in GLSL's 32-bit float
 and vector types; exact reciprocals replace the reference's bit-level
 approximations; flat neighbourhoods, and constant black or white in RCAS, are
 guarded explicitly, where an exact reciprocal would produce NaNs; and RCAS's
-strength multiplies its lobe, with zero handled by skipping the pass.
+strength multiplies its lobe, with zero handled by skipping the pass, and for a
+linear destination its result is held to the brightest pixel it read.
 
 - Copyright holder: Advanced Micro Devices, Inc.
 - License: MIT (`MIT`)
@@ -62,8 +63,8 @@ Changed from Qualcomm's reference: the texels its `textureGather` calls and its
 bilinear base tap read are fetched one by one, because the effect's capture is
 sampled nearest and OpenGL ES 3.0 has no gather; its edge sharpness is set by
 the effect's sharpening strength; and for a linear destination it filters the
-effect's bounded working encoding, shifted into -1 to 1, with its result kept
-in that range.
+effect's bounded working encoding, shifted into -1 to 1, with each channel of
+its result kept between the four texels around the sample.
 
 - Copyright holder: Qualcomm Innovation Center, Inc.
 - License: BSD 3-Clause (`BSD-3-Clause`)
@@ -113,8 +114,9 @@ which each output pixel reads its own six by six neighbourhood and derives the
 four edge maps it interpolates; its two filter banks are constants rather than
 a texture; its bilinear colour tap is computed from four texel fetches; an
 encoded destination's output is clamped to zero to one; a linear destination is
-filtered in NVIDIA's unit of 80 nits, with its luma kept from going negative;
-and a sharpness of zero leaves no unsharp mask.
+filtered in NVIDIA's unit of 80 nits, with its luma kept from going negative
+and the correction of its colour bounded where a channel is negative; and a
+sharpness of zero leaves no unsharp mask.
 
 - Copyright holder: NVIDIA Corporation & Affiliates
 - License: MIT (`MIT`)

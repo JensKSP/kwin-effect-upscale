@@ -67,7 +67,9 @@ struct UpscaleNisConfig
  *
  * NVIDIA maps a sharpness of zero to an unsharp mask scaled by at most 0.025,
  * in the darkest values, rather than to none. The effect's zero is a bypass
- * like every other filter's, so there the mask's strength is zero outright.
+ * like every other filter's, so there the mask's strength is zero outright, and
+ * so is its limit: the limit is a share of the filtered luma, which overshoots
+ * below zero beside an edge and would then push even an empty mask off zero.
  */
 inline UpscaleNisConfig upscaleNisConfig(float sharpness, UpscaleNisMode mode)
 {
@@ -134,6 +136,8 @@ inline UpscaleNisConfig upscaleNisConfig(float sharpness, UpscaleNisMode mode)
     if (sharpness <= 0.0f) {
         config.sharpStrengthMin = 0.0f;
         config.sharpStrengthScale = 0.0f;
+        config.sharpLimitMin = 0.0f;
+        config.sharpLimitScale = 0.0f;
     }
     return config;
 }

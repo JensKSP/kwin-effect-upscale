@@ -90,6 +90,14 @@ void UpscaleSnapshotTest::refusalNamesTheConditionThatFailed()
     // The buffer format is named beside the refusal that was about the format.
     snapshot.refusal = UpscaleRefusal::UnsupportedBufferFormat;
     QVERIFY(upscaleStatusText(snapshot).contains(QStringLiteral("Supplied format: XR24 (0x34325258)")));
+    // So is the filter beside one another filter might not have met.
+    for (const UpscaleRefusal refused : {UpscaleRefusal::BufferBelowHalf, UpscaleRefusal::BufferFilterRange}) {
+        snapshot.refusal = refused;
+        snapshot.filter = UpscaleFilter::Fsr;
+        QVERIFY(upscaleStatusText(snapshot).contains(QStringLiteral("Scaling filter: FSR 1.")));
+        snapshot.filter = UpscaleFilter::Nis;
+        QVERIFY(upscaleStatusText(snapshot).contains(QStringLiteral("Scaling filter: NVIDIA Image Scaling.")));
+    }
 }
 
 void UpscaleSnapshotTest::reportsThePathActuallyTaken()
@@ -276,6 +284,10 @@ void UpscaleSnapshotTest::developerInformationCoversTheState()
     UpscaleSnapshot failed = snapshot;
     failed.failed = true;
     QVERIFY(upscaleDeveloperInformation(failed).contains(QStringLiteral("resources failed")));
+    QVERIFY(upscaleDeveloperInformation(snapshot).contains(QStringLiteral("resources ready")));
+    UpscaleSnapshot refused = snapshot;
+    refused.refusedFilter = UpscaleFilter::Nis;
+    QVERIFY(upscaleDeveloperInformation(refused).contains(QStringLiteral("resources incomplete for NVIDIA Image Scaling")));
 }
 
 void UpscaleSnapshotTest::namesEveryPresetAndTransferFunction()
