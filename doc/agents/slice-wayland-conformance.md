@@ -188,9 +188,9 @@ loaded, on KWin 4:6.3.6-1 built from Debian's source package.
 
 ### Release comparison and fixture lifetime, 2026-09-30
 
-PR #23 was approved by CodeRabbit and merged as `312c07c`; its tree matches
-reviewed head `d684baa`. CI on the merged commit passed. The release remains
-untagged because the full Wayland comparison did not qualify.
+PR #23 was approved by its automated review and merged as `312c07c`; its tree
+matches reviewed head `d684baa`. CI on the merged commit passed. The release
+remains untagged because the full Wayland comparison did not qualify.
 
 `build/release-conformance/wayland-0.3.0-final/` ran all 246 upstream
 invocations plus production scaling. Nine suites explicitly unload every

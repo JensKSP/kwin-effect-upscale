@@ -428,7 +428,7 @@ Observed on the repaired working tree, in the maintained containers:
   the affected helper files were rechecked. Plugin metadata validation passed.
 
 The changes are local and uncommitted. PR #21 still points to `04fb2f2`, with
-the old failed CI checks and pending CodeRabbit approval. Hosted CI, arm64 and
+the old failed CI checks and pending review approval. Hosted CI, arm64 and
 package builds have not been rerun.
 
 The review reproduced three outstanding correctness findings with isolated

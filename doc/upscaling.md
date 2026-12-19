@@ -4093,26 +4093,16 @@ from master. Scheduled runs continue publishing changed master commits.
 
 ### Pull request reviews
 
-CodeRabbit is connected through its GitHub App to review pull requests. Reviews
-on this public repository use its [free open-source offer](https://www.coderabbit.ai/oss).
-The app is managed in GitHub's installed-app settings; no model API key or CI
-secret is required. `.coderabbit.yaml` enables its request-changes workflow:
-actionable findings request changes; approval follows review of the latest
-commit and resolution of blocking findings. Automatic code-writing features
-are disabled. The repository's own checks define its documentation requirements;
-CodeRabbit's generic docstring percentage check is disabled.
-
 The `Review approval` status verifies an automated review of the current commit:
-an actual approval by the installed bot account, or, where CodeRabbit gives no
-verdict, a [substitute review](pull-requests.md#when-coderabbit-gives-no-verdict)
-by Codex or Claude, recorded as a review comment from the owner's account.
-Review completion alone does not pass it, and a change request by either one on
-the current commit blocks it. The comment's author and commit are authenticated;
-which model reviewed is the word of whoever posted it, so a substitute is weaker
-evidence than the bot's approval. Require this status alongside `Quality gate`,
-with GitHub Actions as the permitted source for both. The approval workflow must
-already exist on the default branch when enabling that requirement; otherwise the
-bootstrap PR cannot produce its required status.
+a [substitute review](pull-requests.md#substitute-reviews) by Codex or Claude,
+recorded as a review comment from the owner's account. The gate relies on no
+review service and needs no model API key or CI secret. Review completion alone
+does not pass it, and a change request by either model on the current commit
+blocks it. The comment's author and commit are authenticated; which model
+reviewed is the word of whoever posted it. Require this status alongside
+`Quality gate`, with GitHub Actions as the permitted source for both. The
+approval workflow must already exist on the default branch when enabling that
+requirement; otherwise the bootstrap PR cannot produce its required status.
 
 The **Review event** workflow listens for pull request and review changes.
 It requests no token permissions and runs a single no-op step. When that
@@ -4120,8 +4110,8 @@ workflow completes, **Review approval** checks out the default branch and
 reads the current pull requests and reviews directly from GitHub. It ignores
 the signal's conclusion and consumes no PR code or artifacts.
 
-Approval of an older commit, a dismissed approval or a change request cannot
-pass, nor one given before the pull request last got another base.
+Approval of an older commit or a change request cannot pass, nor an approval
+given before the pull request last got another base.
 Review-fetch errors leave the status pending after invalidation. All open PRs
 into `master` sharing a head commit must have approval because the commit status
 is shared. GitHub can delay the signal for fork approval or skip a
@@ -4162,12 +4152,10 @@ address reviews, but must not merge, enqueue a merge or enable auto-merge on
 their own. The owner normally enables GitHub auto-merge in the web interface.
 
 The automated review supplements the required `Quality gate` and human ownership
-review; it replaces neither. CodeRabbit's explicit `approve` and top-level
-`resolve` commands can bypass its normal approval conditions and require the
-owner's permission for that specific override, just like a GitHub bypass.
-Investigate each finding against the code and requirements, fix valid issues,
-and explain findings that do not require a change. After pushing fixes, check
-both CI and review feedback for the latest revision before handing back the PR.
+review; it replaces neither. Investigate each finding against the code and
+requirements, fix valid issues, and explain findings that do not require a
+change. After pushing fixes, check both CI and review feedback for the latest
+revision before handing back the PR.
 
 #### Optional repository services
 

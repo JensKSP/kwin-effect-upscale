@@ -16,7 +16,7 @@ nightly now runs every test on Kubuntu 26.04, and master is built. Fixed on
 `release/0.3.0` for #23: the map hold identifies a program on 6.6 through XRes
 (item 2d), re-entering fullscreen waits for the withdrawn mode (6a),
 `xdg_output` agrees with the told mode (15), and the proxy kills an Xwayland
-that ignores SIGTERM (10). CodeRabbit's review 5342421790 of #23 at `74de7c8`
+that ignores SIGTERM (10). The automated review 5342421790 of #23 at `74de7c8`
 asked for five changes, each holding against the code, fixed in `a64aed9` and
 `d73802c` and merged with #23 as `312c07c`: the proxy withdraws its display
 policy when the monitor reply shows one monitor spanning several outputs, as
@@ -1481,7 +1481,7 @@ fractional scale for a window that still draws at full size. KWin's own
 clients are excepted: Xwayland, one connection for every X11 program, and the
 input method and screen locker. The global profile's Auto now also resizes an
 unlisted X11 window once All applications is checked, which keyFor() had
-never allowed (CodeRabbit on 88b96c6). A
+never allowed (found by the review of 88b96c6). A
 window that already draws smaller without anything asked of it is not asked at
 all, under Auto as under an advertisement. Still to do: a program that sizes a
 plain window from the mode, now told a smaller one, has to be presented over
@@ -3279,7 +3279,7 @@ The installed effect is byte-identical to the build output. At installation,
 `org.kde.KWin` had no bus owner, so it awaits the next login. Hardware pointer
 and race-image checks are requested. This is a developer try-build; finishing
 checks, commit and push remain outstanding. PR #21 is still open and draft at
-`94a6804`, with all hosted checks successful and CodeRabbit approval pending
+`94a6804`, with all hosted checks successful and review approval pending
 (changes requested); the queued-maintenance review fix remains local.
 
 A subsequent wzpc run confirmed the fullscreen-loop fix did not repair the
