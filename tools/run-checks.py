@@ -12,6 +12,7 @@ import subprocess
 from pathlib import Path
 
 from ci_scope import changed_files, scope
+from tidy_sources import commands
 
 # Written by the maintained Containerfiles from the debian/control they
 # installed. Absent outside those images, where there is nothing to compare.
@@ -53,6 +54,13 @@ def hook(name: str, stage: str = "manual") -> None:
     run("pre-commit", "run", name, "--all-files", "--hook-stage", stage)
 
 
+def analyse(build: Path) -> None:
+    """Run clang-tidy over every source under src/."""
+    sources = sorted(commands(build / "compile_commands.json", Path("src")))
+    patterns = [f"^{re.escape(source)}$" for source in sources]
+    run("run-clang-tidy", "-p", str(build), "-quiet", *patterns)
+
+
 def check(mode: str, *, build_only: bool = False) -> None:
     """Run one CI job, retaining its separate build directory and reports.
 
@@ -67,7 +75,11 @@ def check(mode: str, *, build_only: bool = False) -> None:
     definitions = [
         "-DCMAKE_BUILD_TYPE=Debug",
         "-DCMAKE_COMPILE_WARNING_AS_ERROR=ON",
-        "-DBUILD_TESTING=ON",
+        # clang-tidy analyses a source once for every target that compiles it,
+        # and most tests compile the plugin's sources again: 354 analyses of 73
+        # files, nearly all of the same code. Without the tests it sees them as
+        # they ship, once for the effect and once for its settings module.
+        f"-DBUILD_TESTING={'OFF' if mode == 'tidy' else 'ON'}",
         f"-DCMAKE_CXX_COMPILER={'g++' if mode in ('gcc', 'coverage') else 'clang++'}",
     ]
     if shutil.which("ccache"):
@@ -87,13 +99,7 @@ def check(mode: str, *, build_only: bool = False) -> None:
     if build_only:
         return
     if mode == "tidy":
-        run(
-            "run-clang-tidy",
-            "-p",
-            str(build),
-            "-quiet",
-            "^" + re.escape(str(Path("src").resolve())) + "/",
-        )
+        analyse(build)
         run("python3", "-B", "tools/check-plugin-metadata.py")
         return
     hook("upscale-render-tests")
