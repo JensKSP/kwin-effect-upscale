@@ -212,14 +212,14 @@ Jens and the TV, and never run at the same time as container checks.
   lists, and Qualcomm's, NVIDIA's and KWin's notices in the shaders,
   `doc/third-party-notices.md` and `debian/copyright`, which the release SBOM
   reads.
-- [x] First review of #40, 2026-10-30. CodeRabbit's three findings were
+- [x] First review of #40, 2026-10-30. The automated review's three findings were
   valid and are fixed: the developer information named RCAS as the sharpener
   for GSR and NIS as well; a frame-time summary named only the last filter
   of a run that a factor of one had partly drawn with nearest neighbour; and
   `prepare-kwin-tests.py` reported success when the registration it rewrites
   was not found. The Trixie suite passed with GCC and Clang (38 tests each),
   the neon builds with both compilers, tidy, and both lint stages.
-  CodeRabbit approved; CI's address job then timed out in
+  The review approved; CI's address job then timed out in
   `upscale-render-filter` on a runner where every render test took twice as
   long as the day before. Its time is llvmpipe compiling every filter's
   programs (75 s under the sanitizers on a normal runner; dropping a third of

@@ -43,11 +43,11 @@ historical observations; current progress is recorded above and below:
 At the start of this plan, the [pipeline slice](slice-build-release-pipeline.md)
 owned the then-active [pipeline PR](https://github.com/JensKSP/kwin-effect-upscale/pull/1): build and
 release gates, provenance, action dependency updates, repository protection and
-the initial review integration. CodeRabbit is connected and has completed its
-first review. The pipeline PR contains weekly Dependabot updates for workflows
-and the two composite-action directories; configuration on a review branch is
-not evidence that default-branch update jobs are active. Consult that slice for
-its current validation and approvals instead of duplicating those records here.
+the initial review integration, whose first review was complete. The pipeline PR
+contains weekly Dependabot updates for workflows and the two composite-action
+directories; configuration on a review branch is not evidence that
+default-branch update jobs are active. Consult that slice for its current
+validation and approvals instead of duplicating those records here.
 
 ## End state
 
@@ -141,12 +141,12 @@ the form conventions, labels and release-note categories it uses.
 | CodeQL | Analyze production C++, Python tools and GitHub Actions. Use the maintained CMake build for C++; start with a scheduled scan and tune valid findings before considering PR enforcement. | A successful scan produces the intended databases/results; sampled production files and generated build inputs are represented; local execution is documented and runnable; findings are assessed rather than suppressed wholesale. |
 | Dependency review | Review newly introduced supported dependencies for relevant vulnerabilities, with explicit severity/exception policy. | A representative supported-manifest change is recognized; a controlled fixture exercises policy failure through the configured local check. Record that Debian/CMake dependency coverage is incomplete instead of claiming apt vulnerabilities are covered. |
 
-The pipeline slice owns the approved CodeRabbit approval gate and its narrowly
-authorized configuration, alongside the required Quality gate and owner review.
-Follow the repository rule for watching each submitted revision, investigating
-findings, fixing valid issues and explaining dismissed findings. Do not add a
-second AI reviewer as part of this slice. Verify that the pipeline's gate is
-active before relying on it; do not duplicate its implementation here.
+The pipeline slice owns the review approval gate, alongside the required Quality
+gate and owner review. Follow the repository rule for watching each submitted
+revision, investigating findings, fixing valid issues and explaining dismissed
+findings. Do not add a second AI reviewer as part of this slice. Verify that the
+pipeline's gate is active before relying on it; do not duplicate its
+implementation here.
 
 ### 3. Routine maintenance and merge convenience
 
@@ -417,7 +417,7 @@ YAML, Markdown, spelling, licensing, repository rules and tooling regressions.
 Hosted CI/review and default-branch form rendering remain pending. No issues,
 milestones or account settings were changed in this phase.
 
-Hosted CI run `35338278702` passed for `c44c4f7`. CodeRabbit review
+Hosted CI run `35338278702` passed for `c44c4f7`. Automated review
 `5247163132` found that the build/install and hardware forms requested raw
 package/artifact URLs, which can carry temporary access tokens. Changed those
 fields to request package filenames/versions or workflow run/artifact IDs and
@@ -503,7 +503,7 @@ The 2026-09-19 readback still found no hosted CodeQL runs. Hosted execution,
 SARIF upload and Security-tab results remain unverified; local results do not
 establish them. No dispatch was performed as part of the documentation audit.
 
-CodeRabbit review `5248718111` on `b7adc8b` raised one valid finding: the
+Automated review `5248718111` on `b7adc8b` raised one valid finding: the
 installer reused whatever bundle was already unpacked, so raising the pin would
 have left the scan on the command line a previous pin had unpacked. The
 installation now records the release tag and digest beside the bundle and reuses
@@ -572,7 +572,7 @@ link. Both documentation hook stages passed in the maintained container.
 No vulnerability report or test credential was submitted.
 
 PR #9 merged through owner-enabled auto-merge after its form-privacy correction.
-CodeRabbit review `5247213008` on PR #10 identified the outdated next-step
+Automated review `5247213008` on PR #10 identified the outdated next-step
 summary. Updated it to reflect enabled native security controls and the
 remaining form, CodeQL and dependency-review work.
 

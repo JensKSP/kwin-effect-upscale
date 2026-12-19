@@ -598,10 +598,8 @@ session starts without them:
   before `wineserver -w`, since the Wine desktop keeps the server alive.
 - Wait with relative times; a clock time like `date -d '23:41 UTC'` read
   after midnight waits a day.
-- CodeRabbit reviews about once an hour and does not queue a refused request;
-  a reply in a thread is not its verdict. A pull request's text is changed
-  with `gh api -X PATCH repos/{owner}/{repo}/pulls/N`, since `gh pr edit`
-  fails on this repository.
+- A pull request's text is changed with `gh api -X PATCH
+  repos/{owner}/{repo}/pulls/N`, since `gh pr edit` fails on this repository.
 - Commit by explicit path; the checkout may be shared. Temporary files, VMs,
   containers, images and merged branches are cleaned up once a series of
   tasks is done.

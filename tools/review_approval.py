@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Publish approval status from authenticated GitHub reviews, never PR code.
 
-CodeRabbit's approval passes the gate. Where it gives no verdict, a substitute
-review by Codex or Claude does, recorded as a review comment that begins with
+A substitute review by Codex or Claude passes the gate. It takes the place of a
+second maintainer's and is recorded as a review comment that begins with
 
     Substitute review: approved
     Reviewer: Codex
@@ -30,7 +30,6 @@ class Reviewer(TypedDict):
 
     id: int
     login: str
-    type: str
 
 
 class Review(TypedDict):
@@ -72,9 +71,6 @@ class PullMetadata(TypedDict):
     base: Base
 
 
-# An arbitrary user naming CodeRabbit in an approval is not the installed app.
-# Verified against this repository's CodeRabbit reviews on 2026-09-18.
-CODERABBIT_ID = 136622811
 # JensKSP, the account this repository's agents post under. It authenticates who
 # recorded a substitute review, not which model performed it: an agent that
 # records a review it never ran passes here, and only the rules forbid that.
@@ -98,34 +94,6 @@ def last_base_change(events: list[Event]) -> str:
     """
     changes = (event["created_at"] for event in events if event["event"] in BASE_CHANGES)
     return max(changes, default="")
-
-
-def coderabbit_verdict(reviews: list[Review], head: str, since: str) -> bool | None:
-    """Return the bot's decision on this head, or None when none stands.
-
-    Only this head's decisions count: a review of an older commit can arrive
-    late, and must not hide an objection to the current one. Neither may a
-    dismissal hide an earlier objection that was never dismissed itself. An
-    approval counts only when given after since, the last change of base, and
-    later than anything else: GitHub numbers reviews when they are begun and
-    times them by the second, so neither says which of two in one came last.
-    """
-    decisions = [
-        review
-        for review in reviews
-        if review["user"]["id"] == CODERABBIT_ID
-        and review["user"]["type"] == "Bot"
-        and review["commit_id"] == head
-        and review["state"] in {"APPROVED", "CHANGES_REQUESTED", "DISMISSED"}
-        and (review["state"] != "APPROVED" or review["submitted_at"] > since)
-    ]
-    if not decisions:
-        return None
-    last = max(review["submitted_at"] for review in decisions)
-    if {review["state"] for review in decisions if review["submitted_at"] == last} == {"APPROVED"}:
-        return True
-    objects = any(review["state"] == "CHANGES_REQUESTED" for review in decisions)
-    return False if objects else None
 
 
 def note_verdict(body: str) -> tuple[str, bool | None]:
@@ -162,8 +130,10 @@ def substitute_verdicts(reviews: list[Review], head: str, since: str) -> set[boo
     It has to be a comment. GitHub counts an approval from the owner's account
     as the owner's own review, which no agent may give in his name. A reviewer's
     later note replaces only its own earlier one, so that the other model cannot
-    clear an objection. An approval counts only when given after since, and not
-    within the same second as an objection.
+    clear an objection. An approval counts only when given after since, the last
+    change of base, and not within the same second as an objection: GitHub
+    numbers reviews when they are begun and times them by the second, so neither
+    says which of two in one came last.
     """
     notes = [
         (review["submitted_at"], *note_verdict(review["body"]))
@@ -187,11 +157,7 @@ def approved(reviews: list[Review], head: str, since: str = "") -> bool:
     One given before the base last changed, at since, was of another diff.
     An objection still holds, until its reviewer approves for the new base.
     """
-    verdicts = {
-        coderabbit_verdict(reviews, head, since),
-        *substitute_verdicts(reviews, head, since),
-    }
-    return True in verdicts and False not in verdicts
+    return substitute_verdicts(reviews, head, since) == {True}
 
 
 def api(endpoint: str, payload: dict[str, str] | None = None) -> object:
@@ -211,7 +177,7 @@ def api(endpoint: str, payload: dict[str, str] | None = None) -> object:
 
 
 def pages(endpoint: str) -> list[object]:
-    """Read every page; an approval or dismissal beyond page one still matters."""
+    """Read every page; an approval or objection beyond page one still matters."""
     result = subprocess.run(
         ["gh", "api", "--paginate", "--slurp", endpoint],
         capture_output=True,

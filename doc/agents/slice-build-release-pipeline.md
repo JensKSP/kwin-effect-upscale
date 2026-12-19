@@ -260,7 +260,7 @@ supersede earlier pending statuses.
 | Keyless signing and source identity | The rehearsal's publication job attested the deliverables and verified the checksum manifest's provenance against the source commit and signer workflow. It retained a verified candidate. | The rehearsal intentionally skipped public release creation and promotion. |
 | Publication inventory and failure handling | Container regressions and hosted CI passed for inventory validation, failed quality jobs and promotion recovery. The publisher downloads and compares every draft asset before promotion. | Live stable-tag publication and rolling-nightly replacement have not been exercised by the verification-only rehearsal. |
 | Native tool scheduling | The observed container/package runs above exercised Ninja, parallel CTest, clang-tidy, coverage and fuzz workers; the maintained commands retain native scheduler overrides. | No custom memory scheduler or fixed worker cap is required. |
-| Automated review | CodeRabbit is connected and completed reviews through `451660a`. Accepted findings are fixed, including the checksum wording in `ad1ebb2`; the image-pinning assessment is recorded below. | Review of `57e2bc7` remains pending. |
+| Automated review | Automated reviews completed through `451660a`. Accepted findings are fixed, including the checksum wording in `ad1ebb2`; the image-pinning assessment is recorded below. | Review of `57e2bc7` remains pending. |
 | Repository protection | After explicit owner approval, enabled and independently read back `master` protection: strict Quality gate from GitHub Actions, required PRs and resolved conversations, no force pushes/deletion and zero required human approvals. The owner's follow-up requires an escape hatch: administrators may bypass branch protection, and tag ruleset `23649284` allows only user `JensKSP` (`56653986`) to bypass its `refs/tags/v*` update/deletion restrictions. | The rolling `nightly` tag is deliberately outside the stable-tag rule. Agents must obtain explicit approval for each override, even when using owner credentials. |
 
 ## Remaining work
@@ -270,21 +270,19 @@ supersede earlier pending statuses.
   Owner-authored auto-merge passed on PR #6 with both required statuses green.
   Verify outside-authored PR behaviour; configuration alone is not acceptance
   evidence. Agents must not merge or enable auto-merge without permission for the specific PR.
-- The owner approved required CodeRabbit approval and the narrow configuration
-  exception. Its request-changes workflow is configured; verify an actual bot
-  approval for the current PR head in a required `CodeRabbit approval` status.
+- The owner approved a required review approval status for the current PR head.
   Keep the human code-owner requirement independent. Use native PR/review events:
   an unprivileged review-event signal wakes a trusted default-branch workflow,
   which reads GitHub review metadata and publishes status without executing PR
   code or downloading its artifacts. Missing/stale approval must stay blocked.
   Local regression tests cover rejection, dismissal, subsequent pushes and API
   failures. The trusted workflow is on `master`; status publication was verified
-  on PR #6 and the context is now required. The exact-head approval transition
+  on PR #6 and the status is now required. The exact-head approval transition
   passed on PR #6. Live revocation remains to be observed; local regressions
   cover it.
 - Finish automated review of the latest revision and process valid findings;
-  keep its hosted quality gate green. The owner approved versioned CodeRabbit
-  configuration and required approval on 2026-09-18; activation is recorded below.
+  keep its hosted quality gate green. The owner approved the required approval on
+  2026-09-18; activation is recorded below.
 - PRs #1 and #5 merged through owner-enabled GitHub auto-merge. Dependabot opened
   updates for all three configured locations; the owner merged those updates.
   Default-branch scheduled execution was observed on 2026-09-28, when
@@ -309,10 +307,6 @@ supersede earlier pending statuses.
   still pending.
 - Added the requirement to monitor checks and review feedback after each push,
   investigate findings, fix valid issues and explain dismissed findings.
-- Prepared advisory CodeRabbit settings and validated them against its official
-  schema. Automatic approval review rejected staging the configuration under
-  the repository's tool-configuration ban. The owner subsequently installed the
-  app and approved the exception and required approval on 2026-09-18.
 - Current Debian package builds were byte-identical and passed lintian. The
   extracted source archive built, passed all five runtime tests and installed
   into a staging directory.
@@ -328,27 +322,25 @@ a system setting for `/src/.git` succeeds. The maintained images now carry that
 exact exception. Both container hook stages passed after the correction.
 
 Agents must now watch the latest PR checks and review feedback, fix valid issues
-and explain dismissed findings. Advisory CodeRabbit configuration passed schema
-validation; its repository-rule exception and owner app installation were still
-pending at that point. The verification-only nightly dispatch also exercises the prepared BSD
-workflow. Hosted validation of this follow-up is still pending.
+and explain dismissed findings. The verification-only nightly dispatch also
+exercises the prepared BSD workflow. Hosted validation of this follow-up is
+still pending.
 
-The owner installed CodeRabbit and connected the account. On 2026-09-18 its
-GitHub status became pending and its comment confirmed an active review of
-PR #1 through commit `28767b0`, using default settings. No review was complete at
-that observation. Versioned settings remain pending the requested exception.
-The current Debian clean-container installation, plugin loading, reinstallation,
-removal and purge check also passed.
+On 2026-09-18 the external reviewer's GitHub status became pending and its
+comment confirmed an active review of PR #1 through commit `28767b0`. No review
+was complete at that observation. The current Debian clean-container
+installation, plugin loading, reinstallation, removal and purge check also
+passed.
 
 Hosted CI for `28767b0` passed every job, including the final Quality gate.
 The verification-only nightly passed the FreeBSD 15 Clang build with warnings
 as errors and both resolution/configuration tests. Both arm64 package jobs also
 passed reproducibility and installation checks. The full rehearsal, attestation
-and CodeRabbit review were still running at this observation.
+and automated review were still running at this observation.
 
 ### First review findings
 
-The first CodeRabbit review completed with three inline findings and two
+The first automated review completed with three inline findings and two
 additional suggestions. Accepted the missing pre-push instructions, missing
 Ninja dependency, missing final-promotion recovery and omitted Dependabot
 composite-action directories. Corrections and promotion-failure regressions
@@ -388,10 +380,6 @@ histories. Both container hook stages passed on the combined tree before the
 checksum wording correction. Latest-revision hosted checks and review remain
 required after pushing the consolidation.
 
-The owner requested the CodeRabbit review badge in the README on 2026-09-18.
-Added it alongside the existing CI badges and recorded that specific exception
-in the repository rules; the general restriction on tool attribution remains.
-
 ### Owner review and approval gate follow-up
 
 GitHub merged PR #1 as `461322a` through the owner's previously enabled
@@ -405,12 +393,11 @@ auto-merge without permission for the particular PR. The live review setting
 requires code-owner review with zero additional approvals; CODEOWNERS must
 reach the base branch before its enforcement can be tested.
 
-The owner explicitly approved `.coderabbit.yaml` and required bot approval.
-The configuration passed validation against CodeRabbit's official schema.
-The event-driven approval verifier reads authenticated review metadata and
-checks the exact head commit, including paginated review history. Its trusted
-workflow runs only default-branch code. A separate unprivileged review signal
-supports fork PR events without granting write access to PR code.
+The owner explicitly approved the required review approval. The event-driven
+approval verifier reads authenticated review metadata and checks the exact head
+commit, including paginated review history. Its trusted workflow runs only
+default-branch code. A separate unprivileged review signal supports fork PR
+events without granting write access to PR code.
 
 Both standard container hook stages passed after formatting and docstring
 corrections. The local regression suite covers absent/stale approval, another
@@ -421,40 +408,38 @@ after publication and the owner's merge of the trusted workflow.
 
 PR #5 contains this follow-up. Its first hosted CI run, `35331593827`, passed
 the complete Quality gate at `44f4b1d`. GitHub reported no CODEOWNERS syntax
-errors, and CodeRabbit confirmed it loaded `.coderabbit.yaml`; its review is
-still pending. The owner enabled auto-merge and merged dependency PRs #2–#4.
-The follow-up incorporates those changes and uses their checkout pin in the new
-approval workflow. Work continues in an isolated worktree under `build/` so
-concurrent C++ implementation cannot change the tree being checked or submitted.
+errors; its automated review is still pending. The owner enabled auto-merge and
+merged dependency PRs #2–#4. The follow-up incorporates those changes and uses
+their checkout pin in the new approval workflow. Work continues in an isolated
+worktree under `build/` so concurrent C++ implementation cannot change the tree
+being checked or submitted.
 
 The final PR #5 revision `9bc7760` passed CI run `35332688551` and merged through
 the owner's auto-merge as `f6a3bf3` on 2026-09-18. The first default-branch
 `Review approval` dispatch, run `35333197316`, succeeded. No PRs were open, so
 that run establishes workflow execution but not status publication or approval.
-CodeRabbit had not submitted a review on PR #5 at merge time; the bootstrap
-merge is not evidence of bot approval. A documentation follow-up records the
+The external reviewer had not submitted a review on PR #5 at merge time; the
+bootstrap merge is not evidence of its approval. A documentation follow-up records the
 deployed policy and provides the first open PR for status-source verification.
 
-PR #6 triggered successful run `35333375566`, which published `CodeRabbit
-approval: pending` for `300afb6`. The individual status record identified
-`github-actions[bot]` (ID 41898282) as its creator; CodeRabbit itself separately
-reported review in progress. Protection was then updated and read back:
-`Quality gate` and `CodeRabbit approval` are both required from GitHub Actions
-(app ID 15368), with strict up-to-date checking. Owner bypass, code-owner review,
-stale-review dismissal, conversation resolution and force-push/deletion blocks
-were retained. No agent enabled a merge or auto-merge for PR #6. Its owner-authored
-PR requested no human reviewer; outside-author enforcement and the successful
-bot-approval transition still await observation.
+PR #6 triggered successful run `35333375566`, which published the approval
+status as pending for `300afb6`. The individual status record identified
+`github-actions[bot]` (ID 41898282) as its creator; the external reviewer
+separately reported its review in progress. Protection was then updated and read
+back: `Quality gate` and the approval status are both required from
+GitHub Actions (app ID 15368), with strict up-to-date checking. Owner bypass,
+code-owner review, stale-review dismissal, conversation resolution and
+force-push/deletion blocks were retained. No agent enabled a merge or auto-merge
+for PR #6. Its owner-authored PR requested no human reviewer; outside-author
+enforcement and the successful approval transition still await observation.
 
 The owner requested green workflow badges and targeted checks for documentation
 changes. Master Nightly verification run `35334154552` passed every job at
 `f6a3bf3`, including all four package targets, both KWin-master compilers,
 FreeBSD, the 600-second fuzz run and artifact signing/verification. The actual
-badge SVGs then reported `CI - passing` and `Nightly - passing`. The CodeRabbit
-badge reports a review count and uses the owner's requested orange colour;
-it does not indicate pass/fail.
+badge SVGs then reported `CI - passing` and `Nightly - passing`.
 
-CodeRabbit review `5246743546` requested correction of the handbook's claim
+Automated review `5246743546` requested correction of the handbook's claim
 that owner-authored PRs need no ownership approval. The text now states that
 GitHub forbids self-approval, zero additional approvals do not prove an
 ownership exemption, and normal owner auto-merge remains unverified. Where
@@ -474,11 +459,11 @@ Hosted full/reduced-path validation remains open until this update is published.
 ### Targeted CI and approval acceptance
 
 PR #6 at `573d3da` passed the complete hosted CI run `35336028742`, including
-package and source smoke builds. CodeRabbit marked finding `4045861564`
-addressed and approved that exact revision in review `5246959952`. The trusted
-approval workflow `35336627559` published a successful required status.
-GitHub then merged the PR as `2979b60` through auto-merge enabled by Jens.
-No agent requested a merge or bypass. Protection still required code-owner
+package and source smoke builds. The automated reviewer marked finding
+`4045861564` addressed and approved that exact revision in review `5246959952`.
+The trusted approval workflow `35336627559` published a successful required
+status. GitHub then merged the PR as `2979b60` through auto-merge enabled by
+Jens. No agent requested a merge or bypass. Protection still required code-owner
 review with zero additional approvals and both status checks. This establishes
 owner-authored auto-merge for the deployed settings; outside-author ownership
 enforcement and live approval revocation remain separate acceptance items.
@@ -497,20 +482,20 @@ coverage but has not yet been observed on GitHub.
 
 ### Substitute reviews, 2026-12-19
 
-CodeRabbit does not review PRs opened by bots without a paid seat: asked on #44,
-it answered "Review skipped". The dependency PRs #30, #33, #35 to #37 and #41
-were merged without its approval, and #39 and #44 wait for one that cannot come.
-Jens decided that a Codex or Claude review may take its place, by the model that
-did not write the code where that is possible.
+The external review service did not review PRs opened by bots without a paid
+seat: asked on #44, it answered "Review skipped". The dependency PRs #30, #33, #35
+to #37 and #41 were merged without its approval, and #39 and #44 waited for one
+that could not come. Jens decided that a Codex or Claude review may take its
+place, by the model that did not write the code where that is possible.
 
-`tools/review_approval.py` now accepts such a review as a comment from Jens's
-account on the exact head and publishes the verdict as `Review approval`. The
-[pull request rules](../pull-requests.md#when-coderabbit-gives-no-verdict) hold
-the procedure. Local regressions cover a silent, dismissed and outdated
-CodeRabbit verdict, objections by either reviewer, replaced, incomplete and
+Since #45 `tools/review_approval.py` accepts such a review as a comment from
+Jens's account on the exact head and publishes the verdict as `Review approval`.
+The [pull request rules](../pull-requests.md#substitute-reviews) hold the
+procedure. Local regressions covered a silent, dismissed and outdated verdict of
+the service, objections by either reviewer, replaced, incomplete and
 contradictory notes, and self-review without a reason. Review before the first
-commit found and fixed, among others, that a late CodeRabbit review of an older
-commit hid its objection to the current one. CodeRabbit's reviews of `ac7b94b`,
+commit found and fixed, among others, that a late review by the service of an
+older commit hid its objection to the current one. Its reviews of `ac7b94b`,
 `57fbe21` and `57449b2` (#45) led to three more rules: only a pull request into
 `master` earns the status, and one into another branch does not hold it back; a
 change of base voids the approvals given before it, which the gate reads from
@@ -519,14 +504,20 @@ objection. Considered and kept: a pull request opened for a head that an earlier
 closed one had approved starts with that status, because the same commit into the
 same branch is the change that was reviewed.
 
-Open after the merge: in `master`'s protection, replace the required status
-`CodeRabbit approval` with `Review approval`, both from GitHub Actions (app ID
-15368), leave everything else as it is, and read the result back. Jens
-permitted this change on 2026-12-19. Merge nothing else before that is done. The
-old status is no longer published by then, and one that is still green belongs to
-a head `master` has left behind, but a run of the old gate that started before
-the merge could still publish one for a new head. Then observe a substitute
-review passing the gate on a real PR.
+Jens permitted on 2026-12-19 that the required approval status in `master`'s
+protection be replaced with `Review approval`, both from GitHub Actions (app ID
+15368), with everything else left as it was. Nothing else was to be merged before
+that was done. The old status was no longer published by then, and one that was
+still green belonged to a head `master` had left behind, but a run of the old
+gate that started before the merge could still have published one for a new head.
+Read back after the merge: the protection requires `Quality gate` and `Review
+approval`, both from GitHub Actions, with strict up-to-date checking. The gate
+then published `Review approval` as successful for #34, #39, #40 and #46, each on
+a substitute review of its current head.
+
+On the same day Jens dropped the service altogether. Its configuration, its
+README badge and its verdict in the gate are removed. The regressions now cover
+with two models, and with other accounts, what they covered with the service.
 
 ### Nightly package and portability failures, 2026-09-19
 

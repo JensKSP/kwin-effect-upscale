@@ -93,25 +93,18 @@ begins: the merge is his, always.
   report the assessment to the user. Do not silently discard feedback or mark
   unresolved findings as resolved.
 - **Open the pull request as a draft while it is still being brought to green.**
-  CodeRabbit reviews drafts, which is what `drafts: true` in `.coderabbit.yaml`
-  is for, so a draft collects checks and review feedback without ever looking
-  ready to merge. Mark it ready for review once the checks and the automated
-  review have settled on the current head. Marking ready is not merging; merging
-  stays with Jens either way.
-- **Ask CodeRabbit for its review.** Since October 2026 CodeRabbit no longer
-  reviews this repository on its own: it posts a note that the repository has
-  too few stars for automatic reviews, sets its `CodeRabbit` status to
-  "Review skipped", and `Review approval` stays pending. A comment of
-  `@coderabbitai review` on the pull request starts the review. It is an
-  ordinary request, not one of the override commands below. Whether a later
-  push is reviewed without a new request has not been seen yet: when
-  `Review approval` stays pending after a push, ask again. When CodeRabbit
-  gives no verdict, [a substitute review](#when-coderabbit-gives-no-verdict)
-  takes its place.
+  A draft collects checks and review feedback without ever looking ready to
+  merge. Mark it ready for review once the checks and the automated review have
+  settled on the current head. Marking ready is not merging; merging stays with
+  Jens either way.
+- **Get it reviewed.** No review starts on its own. The agent that owns the
+  pull request has [a substitute review](#substitute-reviews) made of the
+  current head, and again after every push: until then `Review approval` stays
+  pending.
 - **`Review approval` is a commit status, not a comment.**
   `.github/workflows/review-approval.yml` and `tools/review_approval.py` publish
-  it from what authenticated accounts recorded: CodeRabbit's own decision, or a
-  substitute review posted from Jens's account. It tracks one revision: a review
+  it from the [substitute reviews](#substitute-reviews) that Jens's account
+  recorded, and nothing else. It tracks one revision: a review
   has to approve the exact head, so every push clears the status and it has to
   be earned again. Only a pull request into `master` earns it, because a status
   stays on the commit when the pull request gets another base. Changing the base
@@ -133,31 +126,26 @@ something else cannot inherit the previous revision's approval. An agent that
 stops at "the status is red and here is why" has described the task it was
 asked to finish, and left it open for someone else to close.
 
-## When CodeRabbit gives no verdict
+## Substitute reviews
 
 Laid down by Jens, 2026-12-19.
 
-CodeRabbit is not always available: it skips pull requests opened by bots,
-limits how often it reviews, and sometimes does not answer. A review by Codex
-or Claude then takes its place.
+A review by Codex or Claude takes the place of a second maintainer's, which
+this repository does not have. Every pull request into `master` needs one,
+whoever opened it.
 
-- **Ask CodeRabbit first**, unless the pull request was opened by a bot, and
-  turn to a substitute when it skips the review, refuses it or leaves it
-  unanswered. A substitute never overrules CodeRabbit: where it requested
-  changes on the current head, fix or answer the findings.
 - **The other model reviews.** Codex reviews what Claude wrote, and Claude what
   Codex wrote. Only when the other model is not available, because it is not
   installed, not signed in or out of quota, may a model review its own code.
   It does so in a new session that has not seen the work, and says why.
 - **Review the whole pull request** against its base at the exact head, not the
-  last commit, and against these rules as well as for faults. Treat the findings
-  like CodeRabbit's: fix the valid ones, explain the others, and review again
-  after a push or when the pull request gets another base. The reviewer gives
-  the verdict; the agent that wrote the code records it and does not soften it.
-  Where a bot or somebody else wrote it, the agent looking after the pull
-  request records it. Only the model that objected can withdraw its objection to
-  a head, in a later review of its own; the other model's approval does not
-  clear it.
+  last commit, and against these rules as well as for faults. Fix the valid
+  findings, explain the others, and review again after a push or when the pull
+  request gets another base. The reviewer gives the verdict; the agent that
+  wrote the code records it and does not soften it. Where a bot or somebody else
+  wrote it, the agent looking after the pull request records it. Only the model
+  that objected can withdraw its objection to a head, in a later review of its
+  own; the other model's approval does not clear it.
 - **Record it as a review comment on that head**, never as a GitHub approval:
   GitHub would count an approval from Jens's account as his own review. The
   comment begins with these lines, then an empty line and the findings, with
@@ -188,11 +176,10 @@ or Claude then takes its place.
   agent here posts from that account, so this rule is all that stands between a
   green status and an unreviewed change.
 
-**Why:** pull requests waited for a service that was never going to answer, and
-the only way past it was an administrator bypass, which skips every other check
-too. A second model catches what the first one takes for granted; a model
-reading its own work repeats its own assumptions, which is why that is the last
-resort.
+**Why:** without a review the only way past the gate is an administrator bypass,
+which skips every other check too. A second model catches what the first one
+takes for granted; a model reading its own work repeats its own assumptions,
+which is why that is the last resort.
 
 ## Owner overrides require explicit permission
 
@@ -204,9 +191,6 @@ names the operations. What follows is how it is applied.
   permission for an agent to use it, even when the agent uses his credentials.
   Do not change permissions, credentials or bypass actors to work around a
   block.
-- CodeRabbit override commands, including `approve`, top-level `resolve` and
-  ignoring failed pre-merge checks, require permission for the specific PR.
-  They can skip review requirements and are not ordinary feedback processing.
 - General instructions to finish, fix, publish or merge work do not authorize
   bypassing protection. Use the normal protected workflow. If blocked, explain
   the unmet requirement, the exact proposed override and its consequence, then

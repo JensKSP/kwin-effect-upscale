@@ -428,7 +428,7 @@ Extreme Tux Racer through X11 named `/app/bin/supertuxkart` and
 `/app/bin/etr`, claimed by their entries and enlarged from 2560 × 1440. K9 is
 removed for the shipped games; Steam in either form is item 34.
 
-CodeRabbit's review of `f9ab2d2` found that a subsurface's picture taken
+The automated review of `f9ab2d2` found that a subsurface's picture taken
 whatever its alpha was captured over black, where KWin shows the window's own
 buffer through a clear picture. The scaler now captures the window's own
 surface, which draws the subsurface over it as KWin composites them, at the
@@ -470,7 +470,7 @@ refuses it before with "not in the list, and not recognized as a game". The
 session tests, the production test and the conformance arms declare their own
 client a game through such an entry (`autotests/game_entry.h`).
 
-CodeRabbit's review of `ba1f857` found two faults, both fixed in the next
+The automated review of `ba1f857` found two faults, both fixed in the next
 commit. A process an entry had answered counted as a game for good, so once
 that entry was switched off All games took over its window: the served record
 now keeps whether the program was a game when it was answered
