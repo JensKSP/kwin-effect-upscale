@@ -52,7 +52,7 @@ elif args[0] == "api" and "/contents/" in args[1]:
     # The workflow files of the built commit, or of the default branch. A merge
     # can change one before the draft is created, or later, during the upload.
     built = "?ref=" in args[1]
-    changed = mode in ("workflow", "invalid")
+    changed = mode in ("workflow", "invalid", "limited")
     changed = changed or (mode == "late-workflow" and Path("uploaded").exists())
     print(json.dumps(["ci.yml", "old" if built or not changed else "new"]))
     if mode == "added-workflow" and not built:
@@ -66,6 +66,8 @@ elif args[1] == "create" and mode in ("workflow", "create"):
     sys.exit("HTTP 403: Resource not accessible by integration")
 elif args[1] == "create" and mode == "invalid":
     sys.exit("HTTP 422: Validation Failed")
+elif args[1] == "create" and mode == "limited":
+    sys.exit("HTTP 403: API rate limit exceeded")
 elif args[1] == "edit" and mode == "late-workflow":
     sys.exit("HTTP 403: Resource not accessible by integration")
 elif args[1] == "delete":
@@ -140,7 +142,7 @@ elif args[1] == "download":
                 result = self.publish(failure)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("ci.yml changed on the default branch", result.stderr)
-                self.assertIn("The published nightly stays", result.stderr)
+                self.assertIn("Nothing already published has changed", result.stderr)
                 self.assertNotIn("Traceback", result.stderr)
 
     def test_refused_notes_are_explained_too(self) -> None:
@@ -155,7 +157,8 @@ elif args[1] == "download":
 
     def test_other_failure_is_not_blamed_on_a_workflow_file(self) -> None:
         """Another error stands as it is, also while a workflow file differs."""
-        for failure, reported in (("create", "HTTP 403"), ("invalid", "HTTP 422")):
+        failures = {"create": "HTTP 403", "invalid": "HTTP 422", "limited": "rate limit"}
+        for failure, reported in failures.items():
             with self.subTest(failure=failure):
                 result = self.publish(failure)
                 self.assertNotEqual(result.returncode, 0)

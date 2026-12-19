@@ -61,7 +61,7 @@ def outdated_workflows(repository: str, commit: str) -> list[str]:
 def refusal(files: list[str], commit: str, *, nightly: bool) -> str:
     """Say why GitHub refuses the release, and what becomes of it."""
     outcome = (
-        "The published nightly stays; the next one builds the new head."
+        "Nothing already published has changed; the next nightly builds the new head."
         if nightly
         else "Publish it with a token that may change workflows."
     )
@@ -71,8 +71,9 @@ def refusal(files: list[str], commit: str, *, nightly: bool) -> str:
     )
 
 
-# The two ways GitHub documents for refusing a token that may not change workflows.
-REFUSED = ("HTTP 403", "HTTP 404")
+# The two answers GitHub documents for a token that may not change workflows.
+# The status 403 alone would not do: exceeding a rate limit has it as well.
+REFUSED = ("Resource not accessible by integration", "HTTP 404")
 
 
 def change(repository: str, commit: str, *command: str, nightly: bool) -> None:
@@ -83,7 +84,7 @@ def change(repository: str, commit: str, *command: str, nightly: bool) -> None:
         # GitHub's own words come first. Any other error is theirs alone to
         # explain, whatever has changed on the default branch.
         print(error.stderr, end="", file=sys.stderr, flush=True)
-        if any(status in error.stderr for status in REFUSED):
+        if any(answer in error.stderr for answer in REFUSED):
             files = outdated_workflows(repository, commit)
             if files:
                 raise SystemExit(refusal(files, commit, nightly=nightly)) from error
