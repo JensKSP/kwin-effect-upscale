@@ -74,6 +74,10 @@ OWNER_ID = 56653986
 SUBSTITUTE = "Substitute review"
 FIELDS = {SUBSTITUTE, "Reviewer", "Code written by", "Base", "Self-review because"}
 REVIEWERS = {"claude", "codex"}
+# The one branch whose protection asks for this status. A commit status cannot
+# say which base it was given for, so it is never given for another: a pull
+# request that is retargeted to this one then brings no approval along.
+PROTECTED_BASE = "master"
 CONTEXT = "Review approval"
 
 
@@ -100,13 +104,14 @@ def coderabbit_verdict(reviews: list[Review], head: str) -> bool | None:
     return False if objects else None
 
 
-def note_verdict(body: str) -> tuple[str, bool | None, str]:
-    """Read who decided what against which base in a substitute review.
+def note_verdict(body: str) -> tuple[str, bool | None]:
+    """Read who decided what in a substitute review.
 
     An approval counts only when it is complete, says nothing twice or unknown,
-    and is followed by the review it stands for; any other decides nothing, which
-    is None. An objection needs no form, but one that repeats a field names no
-    reviewer for certain, so nobody can withdraw it by a later note.
+    was given against the protected branch, and is followed by the review it
+    stands for; any other decides nothing, which is None. An objection needs no
+    form, but one that repeats a field names no reviewer for certain, so nobody
+    can withdraw it by a later note.
     """
     lines = body.splitlines()
     size = next((number for number, line in enumerate(lines) if not line.strip()), len(lines))
@@ -114,28 +119,26 @@ def note_verdict(body: str) -> tuple[str, bool | None, str]:
     fields = {name.strip(): value.strip() for name, _, value in pairs}
     reviewer = fields.get("Reviewer", "").lower() if len(fields) == len(pairs) else ""
     author = fields.get("Code written by", "").lower()
-    base = fields.get("Base", "")
     if pairs[0][2].strip().lower() != "approved":
-        return reviewer, False, base
+        return reviewer, False
     complete = (
         reviewer in REVIEWERS
         and author
-        and base
+        and fields.get("Base") == PROTECTED_BASE
         and (reviewer not in author or fields.get("Self-review because"))
         and {*fields} <= FIELDS
         and any(map(str.strip, lines[size:]))
     )
-    return reviewer, True if complete else None, base
+    return reviewer, True if complete else None
 
 
-def substitute_verdicts(reviews: list[Review], head: str, base: str) -> set[bool]:
+def substitute_verdicts(reviews: list[Review], head: str) -> set[bool]:
     """Return the decision each substitute reviewer holds on this head.
 
     It has to be a comment. GitHub counts an approval from the owner's account
     as the owner's own review, which no agent may give in his name. A reviewer's
-    later note replaces only its own earlier one against the same base, so that
-    neither the other model nor a review of another diff clears an objection. An
-    approval counts for its own base only, where the head shows what was reviewed.
+    later note replaces only its own earlier one, so that the other model cannot
+    clear an objection.
     """
     notes = [
         note_verdict(review["body"])
@@ -145,17 +148,12 @@ def substitute_verdicts(reviews: list[Review], head: str, base: str) -> set[bool
         and review["commit_id"] == head
         and review["body"].startswith(f"{SUBSTITUTE}:")
     ]
-    held = {
-        (reviewer, reviewed): verdict
-        for reviewer, verdict, reviewed in notes
-        if verdict is not None
-    }
-    return {verdict for (_, reviewed), verdict in held.items() if not verdict or reviewed == base}
+    return set({reviewer: verdict for reviewer, verdict in notes if verdict is not None}.values())
 
 
-def approved(reviews: list[Review], head: str, base: str) -> bool:
+def approved(reviews: list[Review], head: str) -> bool:
     """Require an approval of this exact head that no other reviewer contradicts."""
-    verdicts = {coderabbit_verdict(reviews, head), *substitute_verdicts(reviews, head, base)}
+    verdicts = {coderabbit_verdict(reviews, head), *substitute_verdicts(reviews, head)}
     return True in verdicts and False not in verdicts
 
 
@@ -204,21 +202,23 @@ def publish(repository: str, number: int, head: str, state: str) -> None:
     )
 
 
+def eligible(pull: PullMetadata, head: str) -> bool:
+    """Tell whether this is still an open PR of that head into the protected branch."""
+    return (
+        pull["state"] == "open"
+        and pull["head"]["sha"] == head
+        and pull["base"]["ref"] == PROTECTED_BASE
+    )
+
+
 def refresh(repository: str, number: int, head: str) -> bool:
-    """Apply reviews only to an open PR whose head still matches the snapshot."""
+    """Apply reviews only to an eligible PR, before and after reading them."""
     endpoint = f"repos/{repository}/pulls/{number}"
-    pull = cast("PullMetadata", api(endpoint))
-    if pull["state"] != "open" or pull["head"]["sha"] != head:
+    if not eligible(cast("PullMetadata", api(endpoint)), head):
         return False
     reviews = cast("list[Review]", pages(f"{endpoint}/reviews?per_page=100"))
-    base = pull["base"]["ref"]
-    success = approved(reviews, head, base)
-    current = cast("PullMetadata", api(endpoint))
-    if (
-        current["state"] != "open"
-        or current["head"]["sha"] != head
-        or current["base"]["ref"] != base
-    ):
+    success = approved(reviews, head)
+    if not eligible(cast("PullMetadata", api(endpoint)), head):
         # Never transfer an approval to newly pushed code or to another base.
         return False
     print(f"PR #{number} ({head}): {'approved' if success else 'awaiting approval'}")

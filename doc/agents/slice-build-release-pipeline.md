@@ -510,18 +510,19 @@ the procedure. Local regressions cover a silent, dismissed and outdated
 CodeRabbit verdict, objections by either reviewer, replaced, incomplete and
 contradictory notes, and self-review without a reason. Review before the first
 commit found and fixed, among others, that a late CodeRabbit review of an older
-commit hid its objection to the current one. CodeRabbit's review of `ac7b94b`
-(#45) led to two more rules: a substitute counts only for the base it names, and
-only the model that objected can clear its objection.
+commit hid its objection to the current one. CodeRabbit's reviews of `ac7b94b`
+and `57fbe21` (#45) led to two more rules: only a pull request into `master`
+earns the status, by a review against `master`, and only the model that objected
+can clear its objection.
 
 Open after the merge: in `master`'s protection, replace the required status
 `CodeRabbit approval` with `Review approval`, both from GitHub Actions (app ID
-15368), and leave everything else as it is. Until then nothing publishes the
-old status and no PR can merge. An old status that is still green lets nothing
-through either: `master` requires branches to be up to date, so every PR needs a
-new head once the gate has merged, and a new head carries no old status. The
-change needs Jens's permission. Then observe a substitute review passing the
-gate on a real PR.
+15368), leave everything else as it is, and read the result back. Jens
+permitted this change on 2026-12-19. Merge nothing else before that is done. The
+old status is no longer published by then, and one that is still green belongs to
+a head `master` has left behind, but a run of the old gate that started before
+the merge could still publish one for a new head. Then observe a substitute
+review passing the gate on a real PR.
 
 ### Nightly package and portability failures, 2026-09-19
 

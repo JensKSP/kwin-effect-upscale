@@ -55,41 +55,35 @@ class ApprovalTest(unittest.TestCase):
         """A completed review or approval of another revision is insufficient."""
         for state in ("COMMENTED", "PENDING", "CHANGES_REQUESTED", "DISMISSED"):
             with self.subTest(state=state):
-                self.assertFalse(approved([review(1, state)], "current", "master"))
-        self.assertFalse(approved([], "current", "master"))
-        self.assertFalse(approved([review(1, "APPROVED", "old")], "current", "master"))
-        self.assertTrue(approved([review(1, "APPROVED")], "current", "master"))
+                self.assertFalse(approved([review(1, state)], "current"))
+        self.assertFalse(approved([], "current"))
+        self.assertFalse(approved([review(1, "APPROVED", "old")], "current"))
+        self.assertTrue(approved([review(1, "APPROVED")], "current"))
 
     def test_rejects_other_identities(self) -> None:
         """Only the authenticated bot account counts, regardless of display name."""
         other = review(1, "APPROVED")
         other["user"]["id"] = 1
-        self.assertFalse(approved([other], "current", "master"))
+        self.assertFalse(approved([other], "current"))
         other = review(1, "APPROVED")
         other["user"]["type"] = "User"
-        self.assertFalse(approved([other], "current", "master"))
+        self.assertFalse(approved([other], "current"))
 
     def test_latest_decision_wins(self) -> None:
         """Revocation blocks an old approval; later comments do not revoke it."""
         for state in ("CHANGES_REQUESTED", "DISMISSED"):
             with self.subTest(state=state):
-                self.assertFalse(
-                    approved([review(2, state), review(1, "APPROVED")], "current", "master")
-                )
-                self.assertTrue(
-                    approved([review(2, "APPROVED"), review(1, state)], "current", "master")
-                )
-        self.assertTrue(
-            approved([review(1, "APPROVED"), review(2, "COMMENTED")], "current", "master")
-        )
+                self.assertFalse(approved([review(2, state), review(1, "APPROVED")], "current"))
+                self.assertTrue(approved([review(2, "APPROVED"), review(1, state)], "current"))
+        self.assertTrue(approved([review(1, "APPROVED"), review(2, "COMMENTED")], "current"))
 
     def test_substitute_stands_in_for_a_missing_verdict(self) -> None:
         """A substitute counts when the bot is silent, dismissed or behind."""
-        self.assertTrue(approved([note(1, *APPROVAL)], "current", "master"))
-        self.assertTrue(approved([review(1, "DISMISSED"), note(2, *APPROVAL)], "current", "master"))
+        self.assertTrue(approved([note(1, *APPROVAL)], "current"))
+        self.assertTrue(approved([review(1, "DISMISSED"), note(2, *APPROVAL)], "current"))
         outdated = review(1, "CHANGES_REQUESTED", "old")
-        self.assertTrue(approved([outdated, note(2, *APPROVAL)], "current", "master"))
-        self.assertFalse(approved([note(1, *APPROVAL, head="old")], "current", "master"))
+        self.assertTrue(approved([outdated, note(2, *APPROVAL)], "current"))
+        self.assertFalse(approved([note(1, *APPROVAL, head="old")], "current"))
 
     def test_any_change_request_blocks(self) -> None:
         """Neither reviewer can overrule the other's objection to this head."""
@@ -100,13 +94,10 @@ class ApprovalTest(unittest.TestCase):
                     approved(
                         [review(bot, "CHANGES_REQUESTED"), note(substitute, *APPROVAL)],
                         "current",
-                        "master",
                     )
                 )
                 self.assertFalse(
-                    approved(
-                        [review(bot, "APPROVED"), note(substitute, *REJECTION)], "current", "master"
-                    )
+                    approved([review(bot, "APPROVED"), note(substitute, *REJECTION)], "current")
                 )
 
     def test_nothing_hides_a_standing_objection(self) -> None:
@@ -118,16 +109,14 @@ class ApprovalTest(unittest.TestCase):
             review(2, "DISMISSED"),
         ):
             with self.subTest(later=later):
-                self.assertFalse(
-                    approved([objection, later, note(3, *APPROVAL)], "current", "master")
-                )
+                self.assertFalse(approved([objection, later, note(3, *APPROVAL)], "current"))
         answered = [objection, review(2, "APPROVED"), review(3, "COMMENTED", "old")]
-        self.assertTrue(approved(answered, "current", "master"))
+        self.assertTrue(approved(answered, "current"))
 
     def test_latest_substitute_wins(self) -> None:
         """A second substitute review replaces the first, in either direction."""
-        self.assertFalse(approved([note(2, *REJECTION), note(1, *APPROVAL)], "current", "master"))
-        self.assertTrue(approved([note(2, *APPROVAL), note(1, *REJECTION)], "current", "master"))
+        self.assertFalse(approved([note(2, *REJECTION), note(1, *APPROVAL)], "current"))
+        self.assertTrue(approved([note(2, *APPROVAL), note(1, *REJECTION)], "current"))
 
     def test_only_the_objector_clears_its_objection(self) -> None:
         """One model's approval leaves what the other one objected to in force."""
@@ -135,27 +124,26 @@ class ApprovalTest(unittest.TestCase):
         objection = note(1, REJECTION[0], "Reviewer: Codex", *bot_code)
         other = note(2, APPROVAL[0], "Reviewer: Claude", *bot_code)
         withdrawn = note(3, APPROVAL[0], "Reviewer: Codex", *bot_code)
-        self.assertFalse(approved([objection, other], "current", "master"))
-        self.assertTrue(approved([objection, other, withdrawn], "current", "master"))
+        self.assertFalse(approved([objection, other], "current"))
+        self.assertTrue(approved([objection, other, withdrawn], "current"))
 
-    def test_substitute_counts_for_the_reviewed_base_only(self) -> None:
-        """A retargeted PR shows other changes, which nobody has reviewed yet."""
-        self.assertFalse(approved([note(1, *APPROVAL)], "current", "release"))
-        self.assertFalse(approved([note(1, *REJECTION)], "current", "release"))
+    def test_approval_for_another_base_decides_nothing(self) -> None:
+        """A review of another diff neither approves nor withdraws an objection."""
+        for base in ("main", "release", ""):
+            with self.subTest(base=base):
+                foreign = note(3, *APPROVAL[:3], f"Base: {base}")
+                self.assertFalse(approved([foreign], "current"))
+                self.assertTrue(approved([note(1, *APPROVAL), foreign], "current"))
+                reviews = [review(1, "APPROVED"), note(2, *REJECTION), foreign]
+                self.assertFalse(approved(reviews, "current"))
 
-    def test_withdrawn_objection_stays_withdrawn(self) -> None:
-        """A new base needs a new approval, not a second withdrawal."""
-        withdrawn = [note(1, *REJECTION), note(2, *APPROVAL)]
-        self.assertFalse(approved(withdrawn, "current", "release"))
-        other = note(3, APPROVAL[0], "Reviewer: Claude", "Code written by: Codex", "Base: release")
-        self.assertTrue(approved([*withdrawn, other], "current", "release"))
-
-    def test_approval_for_another_base_withdraws_nothing(self) -> None:
-        """A mistyped or foreign base leaves the reviewer's own objection in force."""
-        mistyped = note(3, *APPROVAL[:3], "Base: main")
-        reviews = [review(1, "APPROVED"), note(2, *REJECTION), mistyped]
-        self.assertFalse(approved(reviews, "current", "master"))
-        self.assertTrue(approved([*reviews, note(4, *APPROVAL)], "current", "master"))
+    def test_objection_holds_whatever_base_it_names(self) -> None:
+        """Its reviewer can withdraw one with a mistyped base, or none, like any other."""
+        for lines in (REJECTION, REJECTION[:3], (*REJECTION[:3], "Base: mastr")):
+            with self.subTest(lines=lines):
+                reviews = [review(1, "APPROVED"), note(2, *lines)]
+                self.assertFalse(approved(reviews, "current"))
+                self.assertTrue(approved([*reviews, note(3, *APPROVAL)], "current"))
 
     def test_ambiguous_objection_cannot_be_withdrawn(self) -> None:
         """An objection naming two reviewers is credited to neither of them."""
@@ -164,36 +152,32 @@ class ApprovalTest(unittest.TestCase):
             note(2, *APPROVAL),
             note(3, APPROVAL[0], "Reviewer: Claude", "Code written by: Codex", APPROVAL[3]),
         ]
-        self.assertTrue(approved(approvals, "current", "master"))
-        self.assertFalse(approved([objection, *approvals], "current", "master"))
+        self.assertTrue(approved(approvals, "current"))
+        self.assertFalse(approved([objection, *approvals], "current"))
 
     def test_undecided_note_changes_nothing(self) -> None:
         """A broken approval neither blocks another reviewer nor lifts an objection."""
         broken = note(3, APPROVAL[0])
-        self.assertTrue(approved([review(1, "APPROVED"), broken], "current", "master"))
-        self.assertTrue(approved([note(1, *APPROVAL), broken], "current", "master"))
-        self.assertFalse(
-            approved([review(1, "APPROVED"), note(2, *REJECTION), broken], "current", "master")
-        )
+        self.assertTrue(approved([review(1, "APPROVED"), broken], "current"))
+        self.assertTrue(approved([note(1, *APPROVAL), broken], "current"))
+        self.assertFalse(approved([review(1, "APPROVED"), note(2, *REJECTION), broken], "current"))
 
     def test_objection_needs_no_form(self) -> None:
         """Whatever does not plainly approve blocks, even another reviewer's approval."""
         for verdict in ("changes requested", "rejected", "approved, mostly", ""):
             with self.subTest(verdict=verdict):
                 objection = note(2, f"Substitute review: {verdict}")
-                self.assertFalse(approved([review(1, "APPROVED"), objection], "current", "master"))
+                self.assertFalse(approved([review(1, "APPROVED"), objection], "current"))
 
     def test_self_review_needs_a_reason(self) -> None:
         """A model may review its own code only by saying why the other could not."""
         for author in ("Codex", "Claude and Codex"):
             with self.subTest(author=author):
                 lines = (*APPROVAL[:2], f"Code written by: {author}", APPROVAL[3])
-                self.assertFalse(approved([note(1, *lines)], "current", "master"))
-                self.assertFalse(
-                    approved([note(1, *lines, "Self-review because:")], "current", "master")
-                )
+                self.assertFalse(approved([note(1, *lines)], "current"))
+                self.assertFalse(approved([note(1, *lines, "Self-review because:")], "current"))
                 reason = "Self-review because: Claude had reached its usage limit"
-                self.assertTrue(approved([note(1, *lines, reason)], "current", "master"))
+                self.assertTrue(approved([note(1, *lines, reason)], "current"))
 
     def test_incomplete_substitute_approves_nothing(self) -> None:
         """A note missing or repeating a field, or with an unknown one, is no approval."""
@@ -211,23 +195,23 @@ class ApprovalTest(unittest.TestCase):
             ("Quoting an earlier note:", *APPROVAL),
         ):
             with self.subTest(lines=lines):
-                self.assertFalse(approved([note(1, *lines)], "current", "master"))
+                self.assertFalse(approved([note(1, *lines)], "current"))
         for ending in ("", "\n", "\n\n \n"):
             with self.subTest(ending=ending):
                 template = note(1)
                 template["body"] = "\n".join(APPROVAL) + ending
-                self.assertFalse(approved([template], "current", "master"))
+                self.assertFalse(approved([template], "current"))
 
     def test_substitute_is_a_comment_by_the_owner(self) -> None:
         """Other accounts cannot record one, and the owner's approval is not one."""
         other = note(1, *APPROVAL)
         other["user"]["id"] = 1
-        self.assertFalse(approved([other], "current", "master"))
+        self.assertFalse(approved([other], "current"))
         for state in ("APPROVED", "CHANGES_REQUESTED", "DISMISSED", "PENDING"):
             with self.subTest(state=state):
                 other = note(1, *APPROVAL)
                 other["state"] = state
-                self.assertFalse(approved([other], "current", "master"))
+                self.assertFalse(approved([other], "current"))
 
     def test_changed_or_closed_pull_request(self) -> None:
         """A push, closure or new base during inspection invalidates the verdict."""
@@ -243,6 +227,15 @@ class ApprovalTest(unittest.TestCase):
                 patch("review_approval.pages", return_value=[review(1, "APPROVED")]),
             ):
                 self.assertFalse(refresh("owner/repo", 1, "current"))
+
+    def test_no_approval_for_another_base(self) -> None:
+        """A commit status outlives a retarget, so only PRs into master earn one."""
+        pull = {"state": "open", "head": {"sha": "current"}, "base": {"ref": "release"}}
+        with (
+            patch("review_approval.api", return_value=pull),
+            patch("review_approval.pages", return_value=[review(1, "APPROVED")]),
+        ):
+            self.assertFalse(refresh("owner/repo", 1, "current"))
 
     def test_later_page_can_revoke_approval(self) -> None:
         """Read decisions beyond the first API page before publishing success."""

@@ -113,8 +113,12 @@ begins: the merge is his, always.
   it from what authenticated accounts recorded: CodeRabbit's own decision, or a
   substitute review posted from Jens's account. It tracks one revision: a review
   has to approve the exact head, so every push clears the status and it has to
-  be earned again. A change request on that head blocks it, whichever reviewer
-  made it. Waiting for it is part of watching the pull request.
+  be earned again. Only a pull request into `master` earns it, because a status
+  stays on the commit when the pull request gets another base. Nor does a review
+  by CodeRabbit say which base it read, so push a new head after changing the
+  base, before asking for a review. A change request on the head blocks it,
+  whichever reviewer made it. Waiting for it is part of watching the pull
+  request.
 - Before handing back completed work, report the latest check and review status
   and any remaining findings. If a service, permission or reviewer is blocking
   progress, record the blocker in the slice document and tell the user rather
@@ -148,8 +152,7 @@ or Claude then takes its place.
   after a push or when the pull request gets another base. The reviewer gives
   the verdict; the agent that wrote the code records it and does not soften it.
   Only the model that objected can withdraw its objection to a head, in a later
-  review of its own against the same base; the other model's approval does not
-  clear it.
+  review of its own; the other model's approval does not clear it.
 - **Record it as a review comment on that head**, never as a GitHub approval:
   GitHub would count an approval from Jens's account as his own review. The
   comment begins with these lines, then an empty line and the findings, with
@@ -165,8 +168,10 @@ or Claude then takes its place.
   The first line says `changes requested` while valid findings are open. A
   self-review adds `Self-review because:` and the reason as a fifth line. For a
   bot's pull request, `Code written by:` names the bot. `Base:` is the branch
-  the pull request merges into. An approval in any other form, for another base,
-  or without the review below it, is ignored.
+  the review compared the head with. An approval in any other form, for another
+  base than `master`, or without the review below it, is ignored. Never edit or
+  delete a recorded comment, which would take an objection away unseen: a later
+  comment replaces it.
 
   ```sh
   gh api repos/JensKSP/kwin-effect-upscale/pulls/<number>/reviews \
