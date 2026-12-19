@@ -9,9 +9,9 @@ Prints `state=passed`, `state=missing` or `state=failed` for GITHUB_OUTPUT. The
 nightly builds a commit whose push, or pull request, already ran CI; running it
 again cost a third of the nightly (decided by Jens on 2026-09-29). A run that
 finished counts; one still going or cancelled does not, so the nightly then
-runs CI itself rather than trust something unfinished. Nor does a run that
-ci_scope.py let go without clang-tidy, for documentation or for the hooks. The
-token is read from GH_TOKEN, as the gh command line reads it.
+runs CI itself rather than trust something unfinished. Nor does a green run
+that ci_scope.py let go without clang-tidy, for documentation or for the hooks.
+The token is read from GH_TOKEN, as the gh command line reads it.
 """
 
 from __future__ import annotations
@@ -67,9 +67,13 @@ def ran_clang_tidy(repository: str, run: dict[str, Any]) -> bool:
 
 
 def runs_of(repository: str, commit: str) -> list[dict[str, Any]]:
-    """List the CI runs of a commit that can stand for the nightly's own."""
+    """List a commit's CI runs, without the green ones that were not complete."""
     runs = ask(f"repos/{repository}/actions/workflows/ci.yml/runs?head_sha={commit}&per_page=100")
-    return [run for run in runs["workflow_runs"] if ran_clang_tidy(repository, run)]
+    return [
+        run
+        for run in runs["workflow_runs"]
+        if run["conclusion"] != "success" or ran_clang_tidy(repository, run)
+    ]
 
 
 def main(argv: list[str]) -> int:

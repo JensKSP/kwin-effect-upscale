@@ -116,9 +116,10 @@ at the earliest level that can carry it, and moves up only when it cannot.
   documentation, leaves out both jobs, and with them the plugin metadata schema.
   `tidy_input()` in `tools/ci_scope.py` decides this, and any other file keeps
   the analysis. So does a push to master with such a change, a release and a run
-  started by hand or by the weekly hook update. The `Quality gate` refuses a run
-  with one of the two jobs, and one with neither outside a pull request. The
-  nightly runs CI itself where the commit's own run went without them.
+  started by hand or by the weekly hook update. Where anything is built, the
+  `Quality gate` refuses a run with one of the two jobs, and outside a pull
+  request one with neither. The nightly runs CI itself where the commit's own
+  green run went without them.
 - The file size limit and its check are described with the
   [code conventions](conventions.md#how-big-a-file-may-get).
 
