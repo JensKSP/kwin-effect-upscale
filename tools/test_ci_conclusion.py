@@ -41,7 +41,7 @@ class ConclusionTest(unittest.TestCase):
         lint, *tidy = (f"Run Trixie Checks ({mode})" for mode in ("lint", *TIDY_SHARDS))
         for jobs, counts in (([lint, *tidy], True), ([lint, tidy[0]], False), ([lint], False)):
             pages = [
-                {"workflow_runs": [{"id": 7}]},
+                {"workflow_runs": [{"id": 7, "conclusion": "success"}]},
                 {"jobs": [{"name": name} for name in jobs]},
             ]
             answers = [mock.Mock(returncode=0, stdout=json.dumps(page)) for page in pages]
@@ -50,6 +50,13 @@ class ConclusionTest(unittest.TestCase):
                 mock.patch("subprocess.run", side_effect=answers),
             ):
                 self.assertEqual(len(SCRIPT["runs_of"]("owner/repository", "revision")), counts)
+
+    def test_a_failed_run_counts_whatever_it_had(self) -> None:
+        """A run that failed before its check jobs started still stops the nightly."""
+        page = {"workflow_runs": [{"id": 7, "status": "completed", "conclusion": "failure"}]}
+        answer = mock.Mock(returncode=0, stdout=json.dumps(page))
+        with mock.patch("subprocess.run", side_effect=[answer]):
+            self.assertEqual(state(SCRIPT["runs_of"]("owner/repository", "revision")), "failed")
 
     def test_no_run_is_missing(self) -> None:
         """A commit that never went through CI has the nightly run it."""
