@@ -77,13 +77,16 @@ class ApprovalTest(unittest.TestCase):
 
     def test_only_this_head_counts(self) -> None:
         """A late review of old code neither lifts an objection nor raises one."""
-        late_approval = note(2, *APPROVAL, head="old")
-        reviews = [note(1, *REJECTION), late_approval, note(3, *OTHER_APPROVAL)]
-        self.assertFalse(approved(reviews, "current"))
+        for late in (APPROVAL, REJECTION):
+            with self.subTest(late=late):
+                late_review = note(2, *late, head="old")
+                reviews = [note(1, *REJECTION), late_review, note(3, *OTHER_APPROVAL)]
+                self.assertFalse(approved(reviews, "current"))
         for submitted in (1, 3):
-            with self.subTest(submitted=submitted):
-                objection = note(submitted, *REJECTION, head="old")
-                self.assertTrue(approved([note(2, *APPROVAL), objection], "current"))
+            for approval in (APPROVAL, OTHER_APPROVAL):
+                with self.subTest(submitted=submitted, approval=approval):
+                    objection = note(submitted, *REJECTION, head="old")
+                    self.assertTrue(approved([note(2, *approval), objection], "current"))
 
     def test_latest_substitute_wins(self) -> None:
         """A second substitute review replaces the first, in either direction."""
