@@ -129,10 +129,13 @@ void UpscaleDisplay::measure(UpscaleOutput *screen)
     // whenever the outputs change, while the screen stays the same one. Start
     // over on the new loop then, or the last rate would be reported for good.
     // Queued, because KWin destroys the old loop before it creates the new.
-    m_replacement = connect(loop, &QObject::destroyed, this, [this]() {
-        UpscaleOutput *measured = m_measured;
-        m_measured.clear();
-        measure(measured);
+    m_replacement = connect(loop, &QObject::destroyed, this, [this, screen]() {
+        // Disconnecting does not take back a call that is already queued, and
+        // another screen may be measured by the time it arrives.
+        if (m_measured == screen) {
+            m_measured.clear();
+            measure(screen);
+        }
     }, Qt::QueuedConnection);
 }
 

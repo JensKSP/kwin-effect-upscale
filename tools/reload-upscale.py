@@ -79,6 +79,11 @@ def switch_off() -> str:
     """
     active = running_copies()
     unload(active)
+    # Another copy may have been loaded while these were going, and a
+    # comparison with that one running would not be one with the effect off.
+    if others := running_copies():
+        message = f"KWin has loaded another copy meanwhile: {', '.join(sorted(others))}"
+        raise RuntimeError(message)
     if not active:
         return "Upscale was not loaded."
     return f"Upscale switched off ({', '.join(active)}). Run this tool again to switch it on."

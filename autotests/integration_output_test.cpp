@@ -325,12 +325,14 @@ void UpscaleIntegrationTest::keepsARequestKWinSnappedPastItsOutput()
     QVERIFY(game.presentFrames(5));
     writeCatalogue(integrationEntry(QStringLiteral("MethodWaylandFullScreen=Auto\nMinimumPixels=0\nOrder=1\n")));
     configureResolution(true, false, Stored::Quality);
-    QTRY_VERIFY2_WITH_TIMEOUT((draw(), game.presentFrames(1), game.preferredScale() < 486),
+    // Quality's share of 486 hundred-and-twentieths, two thirds of it.
+    const int asked = 324;
+    QTRY_VERIFY2_WITH_TIMEOUT((draw(), game.presentFrames(1), game.preferredScale() == asked),
                               qPrintable(QString::number(game.preferredScale()) + QLatin1Char('\n') + status()), 10000);
     QVERIFY(draw());
     QTRY_VERIFY2_WITH_TIMEOUT((game.presentFrames(1), status().contains(QStringLiteral("FSR 1, sharpening"))), qPrintable(status()), 10000);
     // Answered, so it is kept: the scale is not taken back over the frames after.
     QVERIFY(game.presentFrames(40));
-    QVERIFY2(game.preferredScale() < 486 && status().contains(QStringLiteral("FSR 1, sharpening")),
+    QVERIFY2(game.preferredScale() == asked && status().contains(QStringLiteral("FSR 1, sharpening")),
              qPrintable(QString::number(game.preferredScale()) + QLatin1Char('\n') + status()));
 }
