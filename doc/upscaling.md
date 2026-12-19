@@ -33,7 +33,7 @@ the result correctly, and explaining the effective state through native KDE
 settings and an on-screen display. The ideal first-run experience is to install
 the matching Debian package and play, with no further setup required.
 
-This is a product requirement, not a claim that the current prototype delivers
+This is a product requirement, not a claim that the current beta delivers
 it. The implementation must work toward these outcomes:
 
 - Installation and updates use the distribution's normal package tools.
