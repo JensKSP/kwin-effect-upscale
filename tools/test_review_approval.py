@@ -132,6 +132,17 @@ class ApprovalTest(unittest.TestCase):
         self.assertFalse(approved([note(2, *REJECTION), note(1, *APPROVAL)], "current"))
         self.assertTrue(approved([note(2, *APPROVAL), note(1, *REJECTION)], "current"))
 
+    def test_latest_is_the_one_submitted_last(self) -> None:
+        """A review begun before another, and so numbered lower, can be given after it."""
+        for approval, objection in (
+            (review(3, "APPROVED"), review(2, "CHANGES_REQUESTED")),
+            (note(3, *APPROVAL), note(2, *REJECTION)),
+        ):
+            with self.subTest(approval=approval):
+                self.assertTrue(approved([approval, objection], "current"))
+                objection["submitted_at"] = minute(4)
+                self.assertFalse(approved([approval, objection], "current"))
+
     def test_only_the_objector_clears_its_objection(self) -> None:
         """One model's approval leaves what the other one objected to in force."""
         bot_code = ("Code written by: dependabot[bot]", "Base: master")
