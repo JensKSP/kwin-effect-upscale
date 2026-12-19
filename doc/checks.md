@@ -80,7 +80,7 @@ at the earliest level that can carry it, and moves up only when it cannot.
 | --- | --- | --- |
 | commit | formatters and linters, on the changed files | ~1s, and they fix rather than complain |
 | push | whole-tree checks and the regression tests | they scale with the repository, not with the commit |
-| pull request | both of the above over the whole tree, plus builds with GCC and with Clang that run the render tests, an arm64 GCC build, clang-tidy and the plugin metadata schema, coverage, AddressSanitizer and UBSan with fuzzing, ThreadSanitizer, and a Trixie package built and installed when packaging inputs change; a Markdown-only change gets only the hooks on its changed files | needs a toolchain and KDE Frameworks installed |
+| pull request | both of the above over the whole tree, plus builds with GCC and with Clang that run the render tests, an arm64 GCC build, clang-tidy and the plugin metadata schema, coverage, AddressSanitizer and UBSan with fuzzing, ThreadSanitizer, and a Trixie package built and installed when packaging inputs change; a Markdown-only change gets only the hooks on its changed files, and one that changes nothing else but the hooks' configuration leaves out clang-tidy and the metadata schema | needs a toolchain and KDE Frameworks installed |
 | nightly | every package: two Debian-family distributions on two architectures, Fedora, openSUSE, Arch and FreeBSD, each installed and tested afterwards, a build against KWin master, and the test suite on the newest KWin a package ships for (Kubuntu 26.04) | expensive, or a moving target nobody pushing can be blamed for |
 
 - A commit hook that takes noticeable time gets skipped with `--no-verify`, and a
@@ -100,6 +100,26 @@ at the earliest level that can carry it, and moves up only when it cannot.
   `python3 -B tools/run-checks.py tidy`, which configures `build/tidy` and runs
   `run-clang-tidy` over everything under `src/`. Its config is static analysis
   and naming, never formatting; formatting is clang-format's alone.
+- That build is configured without the tests. clang-tidy analyses a source once
+  for every target that compiles it, and most tests compile the plugin's sources
+  again, which by December 2026 made 354 analyses of 73 sources and took CI up
+  to 65 minutes. The sources are analysed as they ship. Code that only a test's
+  definitions enable is not: in December 2026 that was one line, the version
+  text of a settings module without build information. A source under `src/` that
+  no target compiles stops the run, because clang-tidy would pass over it in
+  silence.
+- CI divides the sources between the jobs `tidy-1` and `tidy-2`, by the number
+  of analyses each source needs. `TIDY_SHARDS` in `tools/ci_scope.py` names the
+  jobs. `run-checks.py tidy` analyses everything at once, and
+  `run-checks.py tidy-1` repeats one job.
+- A pull request that changes only `.pre-commit-config.yaml`, or that and
+  documentation, leaves out both jobs, and with them the plugin metadata schema.
+  `tidy_input()` in `tools/ci_scope.py` decides this, and any other file keeps
+  the analysis. So does a push to master with such a change, a release and a run
+  started by hand or by the weekly hook update. Where anything is built, the
+  `Quality gate` refuses a run with one of the two jobs, and outside a pull
+  request one with neither. The nightly runs CI itself where the commit's own
+  green run went without them.
 - The file size limit and its check are described with the
   [code conventions](conventions.md#how-big-a-file-may-get).
 

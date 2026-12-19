@@ -7,11 +7,30 @@ import os
 import subprocess
 from pathlib import PurePosixPath
 
+# clang-tidy is the longest check, so its sources are divided between two jobs.
+# With two, the address sanitizer takes as long; a third would shorten nothing
+# and keep one more of the account's runners from another pull request.
+TIDY_SHARDS = ("tidy-1", "tidy-2")
+
+# The only sets of check jobs a run may have; quality_gate.py accepts no other.
+DOCS_MODES = ["docs"]
+BUILD_MODES = ["lint", "gcc", "clang"]
+FULL_MODES = [*BUILD_MODES, *TIDY_SHARDS]
+
 
 def documentation(path: str) -> bool:
     """Recognize inert documentation, never a directory-wide code exclusion."""
     name = PurePosixPath(path)
     return name.suffix == ".md" and (len(name.parts) == 1 or name.parts[0] in {"doc", ".github"})
+
+
+def tidy_input(path: str) -> bool:
+    """Assume that a file decides what clang-tidy finds, unless it is known not to.
+
+    The analysis runs no hook, so their configuration cannot change it. Nor can
+    it change the plugin metadata check, which runs in the same jobs.
+    """
+    return not (documentation(path) or path == ".pre-commit-config.yaml")
 
 
 def changed_files(base: str, head: str | None = None) -> list[str]:
@@ -28,7 +47,12 @@ def changed_files(base: str, head: str | None = None) -> list[str]:
 
 
 def scope(paths: list[str], *, pull_request: bool, master_push: bool = False) -> dict[str, str]:
-    """Limit proven documentation changes; publication and manual runs stay full."""
+    """Limit proven documentation changes; publication and manual runs stay full.
+
+    Only a pull request leaves out clang-tidy alone, where nothing it reads
+    changed. A push to master does so only with every other build, when the
+    push is documentation.
+    """
     docs_only = (
         (pull_request or master_push) and bool(paths) and all(documentation(path) for path in paths)
     )
@@ -43,10 +67,12 @@ def scope(paths: list[str], *, pull_request: bool, master_push: bool = False) ->
             for path in paths
         )
     )
+    tidy = not pull_request or not paths or any(tidy_input(path) for path in paths)
+    modes = DOCS_MODES if docs_only else FULL_MODES if tidy else BUILD_MODES
     return {
         "build": str(not docs_only).lower(),
         "packaging": str(packaging).lower(),
-        "modes": json.dumps(["docs"] if docs_only else ["lint", "gcc", "clang", "tidy"]),
+        "modes": json.dumps(modes),
     }
 
 

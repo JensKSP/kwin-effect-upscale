@@ -57,11 +57,16 @@ jobs:
     name: Run Trixie Checks (${{ matrix.mode }})
     needs: commits
     runs-on: ubuntu-latest
-    # clang-tidy analyses every source under src/ in turn, and on a four-core
-    # runner that took from 36 to more than 40 minutes by 2026-09-28, when two
-    # runs of the same revision were cancelled at 40. The other groups finish
-    # well inside 40 and keep that limit.
-    timeout-minutes: ${{ matrix.mode == 'tidy' && 75 || 40 }}
+    timeout-minutes: 40
+    # One for each mode, because GitHub may call this job a success although no
+    # runner ever took one of its modes. The quality gate asks for every one.
+    outputs:
+      docs: ${{ steps.passed.outputs.docs }}
+      lint: ${{ steps.passed.outputs.lint }}
+      gcc: ${{ steps.passed.outputs.gcc }}
+      clang: ${{ steps.passed.outputs.clang }}
+      tidy-1: ${{ steps.passed.outputs.tidy-1 }}
+      tidy-2: ${{ steps.passed.outputs.tidy-2 }}
     strategy:
       fail-fast: false
       matrix:
@@ -75,6 +80,10 @@ jobs:
         with:
           mode: ${{ matrix.mode }}
           base: ${{ github.event.pull_request.base.sha || github.event.before }}
+      - id: passed
+        env:
+          MODE: ${{ matrix.mode }}
+        run: echo "$MODE=passed" >> "$GITHUB_OUTPUT"
 
   # The packages ship for arm64, so a pull request has to compile for arm64.
   # One GCC build with warnings as errors, not the whole mode matrix: the

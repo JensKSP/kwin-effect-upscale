@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from ci_scope import changed_files, main, scope
+from ci_scope import BUILD_MODES, FULL_MODES, changed_files, main, scope
 from git_fixture import detach
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -43,16 +43,50 @@ class ScopeTest(unittest.TestCase):
             "doc/example.cpp",
             "README.md.in",
             "CMakeLists.txt",
-            "tools/check.py",
-            ".pre-commit-config.yaml",
             ".github/workflows/ci.yml",
             "new-input.unknown",
         ):
             with self.subTest(path=path):
                 selected = scope(["README.md", path], pull_request=True)
                 self.assertEqual(selected["build"], "true")
-                self.assertEqual(json.loads(selected["modes"]), ["lint", "gcc", "clang", "tidy"])
+                self.assertEqual(json.loads(selected["modes"]), FULL_MODES)
         self.assertEqual(scope([], pull_request=True)["build"], "true")
+        self.assertEqual(json.loads(scope([], pull_request=True)["modes"]), FULL_MODES)
+
+    def test_clang_tidy_left_out(self) -> None:
+        """The hooks' configuration leaves it out of a pull request, and only there."""
+        paths = [".pre-commit-config.yaml", "README.md"]
+        selected = scope(paths, pull_request=True)
+        self.assertEqual(selected["build"], "true")
+        self.assertEqual(json.loads(selected["modes"]), BUILD_MODES)
+        for master_push in (True, False):
+            selected = scope(paths, pull_request=False, master_push=master_push)
+            self.assertEqual(json.loads(selected["modes"]), FULL_MODES)
+
+    def test_clang_tidy_inputs(self) -> None:
+        """One file that could change a finding brings clang-tidy back."""
+        for path in (
+            "src/plugins/upscale/upscale.cpp",
+            "src/plugins/upscale/upscale.h",
+            "src/plugins/upscale/upscaleconfig.kcfg",
+            "src/plugins/upscale/CMakeLists.txt",
+            "autotests/render_test.cpp",
+            "cmake/GenerateBuildInfo.cmake",
+            ".clang-tidy",
+            "containers/trixie/Containerfile",
+            "debian/control",
+            ".github/workflows/ci.yml",
+            ".github/actions/run-checks/action.yml",
+            "tools/upscale-resolution-test.cpp",
+            "tools/run-checks.py",
+            "tools/check-plugin-metadata.py",
+            "tools/unknown-comparison",
+            "new-input.unknown",
+            "nested/.pre-commit-config.yaml",
+        ):
+            with self.subTest(path=path):
+                selected = scope([".pre-commit-config.yaml", path], pull_request=True)
+                self.assertEqual(json.loads(selected["modes"]), FULL_MODES)
 
     def test_publication_and_manual_are_full(self) -> None:
         """Nightly, release and manual runs retain complete validation."""
@@ -78,6 +112,7 @@ class ScopeTest(unittest.TestCase):
                 main()
             self.assertIn("build=true\n", output.getvalue())
             self.assertIn("packaging=true\n", output.getvalue())
+            self.assertIn(f"modes={json.dumps(FULL_MODES)}\n", output.getvalue())
 
     def test_real_rename_and_deletion(self) -> None:
         """A source renamed into documentation or deleted still requires builds."""
