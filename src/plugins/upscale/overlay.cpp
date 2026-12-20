@@ -243,8 +243,11 @@ bool UpscaleOverlay::paint(const RenderTarget &target, const RenderViewport &vie
     if (m_image.isNull()) {
         return false;
     }
+    if (!m_texture.isCurrent() && !m_texture.reset()) {
+        return false;
+    }
     if (!m_texture) {
-        m_texture = GLTexture::upload(m_image);
+        m_texture.adopt(GLTexture::upload(m_image));
         if (!m_texture) {
             return false;
         }

@@ -11,6 +11,7 @@
 #include "diagnostics.h"
 #include "display.h"
 #include "eligibility.h"
+#include "glresource.h"
 #include "settings.h"
 
 #include <QHash>
@@ -97,7 +98,7 @@ public:
 
 private:
 #if UPSCALE_RENDER_DEVICE_API
-    void setRenderDevice(RenderDevice *device);
+    bool setRenderDevice(RenderDevice *device);
 #endif
     // Prepare selection, settings and resolution requests for this paint pass.
     // Queries below only read the result or inspect current window state.
@@ -136,7 +137,7 @@ private:
         bool valid = false;
     };
     FrameSelection m_frame;
-    std::unique_ptr<UpscaleScaler> m_scaler;
+    UpscaleGLResource<UpscaleScaler> m_scaler;
     // Talks to a recognized application when it connects, which is before any
     // window of it exists. It therefore outlives individual windows and is
     // created once, not per candidate.

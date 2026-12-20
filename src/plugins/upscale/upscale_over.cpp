@@ -91,13 +91,14 @@ EffectWindow *UpscaleEffect::drawnAt(const QPointF &position) const
 #if UPSCALE_RENDER_DEVICE_API
 // Use the device of the window pass where KWin supplies it, otherwise the
 // screen's. The scaler borrows the renderer and must go when it changes.
-void UpscaleEffect::setRenderDevice(RenderDevice *device)
+bool UpscaleEffect::setRenderDevice(RenderDevice *device)
 {
     ItemRenderer *renderer = effects->scene()->renderer(device);
-    if (m_renderer != renderer) {
-        m_scaler.reset();
+    if (m_renderer != renderer || (UPSCALE_DRAW_WINDOW_DEVICE && !m_scaler.isCurrent())) {
         m_renderer = renderer;
+        return m_scaler.reset();
     }
+    return true;
 }
 #endif
 

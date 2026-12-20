@@ -62,7 +62,7 @@
 // Earlier render-device builds supplied the device only through the view
 // in prePaintScreen(). Current KWin supplies it for each window draw too.
 #ifndef UPSCALE_DRAW_WINDOW_DEVICE
-#define UPSCALE_DRAW_WINDOW_DEVICE 1
+#define UPSCALE_DRAW_WINDOW_DEVICE UPSCALE_RENDER_DEVICE_API
 #endif
 
 // Whether prePaintScreen() is told the frame's presentation time: up to KWin

@@ -450,7 +450,9 @@ UpscalePaintResult UpscaleEffect::drawWindow(const RenderTarget &target, const R
 #endif
     }
 #if UPSCALE_DRAW_WINDOW_DEVICE
-    setRenderDevice(device);
+    if (!setRenderDevice(device)) {
+        return false;
+    }
 #endif
     // Selection is shared by the draws in this paint pass. Check the actual
     // window again before using its surface, which may have been replaced.
@@ -464,7 +466,7 @@ UpscalePaintResult UpscaleEffect::drawWindow(const RenderTarget &target, const R
         } else if (const UpscaleRefusal pass = rememberPassRefusal(window, passRefusal(target, viewport, window, mask, data));
                    pass == UpscaleRefusal::None) {
             if (!m_scaler) {
-                m_scaler = std::make_unique<UpscaleScaler>(m_renderer);
+                m_scaler.adopt(std::make_unique<UpscaleScaler>(m_renderer));
                 m_failed = !m_scaler->initialize();
             }
 #if UPSCALE_REGION_API

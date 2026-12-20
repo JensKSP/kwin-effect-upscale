@@ -32,6 +32,9 @@ private Q_SLOTS:
     void orientationAndResize();
     void sharpeningAndClipping();
     void preservesScissorState();
+#if UPSCALE_RENDER_DEVICE_API
+    void releasesResourcesInTheirOwnContext();
+#endif
     void rejectsOversizedIntermediate();
     void allocationIgnoresEarlierErrors();
     void overlayPlacement_data();
@@ -52,6 +55,38 @@ void UpscaleRenderTest::cleanupTestCase()
 {
     m_fixture.release();
 }
+
+#if UPSCALE_RENDER_DEVICE_API
+void UpscaleRenderTest::releasesResourcesInTheirOwnContext()
+{
+    // Two unshared contexts stand in for two devices. The window moves to
+    // the second one before its old texture and framebuffer are released.
+    auto storage = allocateFloatTexture(QSize(8, 8));
+    QVERIFY(storage);
+    const GLuint name = storage->texture();
+    UpscaleGLResource<GLTexture> texture;
+    UpscaleGLResource<GLFramebuffer> framebuffer;
+    framebuffer.adopt(std::make_unique<GLFramebuffer>(storage.get()));
+    texture.adopt(std::move(storage));
+    QVERIFY(framebuffer->valid());
+    const GLuint handle = framebuffer->handle();
+    QVERIFY(glIsTexture(name));
+    QVERIFY(glIsFramebuffer(handle));
+
+    auto second = createEglContext<EglContext>(m_fixture.m_display.get());
+    QVERIFY(second);
+    QVERIFY(second->makeCurrent());
+    QVERIFY(!texture.isCurrent());
+    QVERIFY(framebuffer.reset());
+    QCOMPARE(EglContext::currentContext(), second.get());
+    QVERIFY(texture.reset());
+    QCOMPARE(EglContext::currentContext(), second.get());
+    second.reset();
+    QVERIFY(m_fixture.m_context->makeCurrent());
+    QVERIFY(!glIsFramebuffer(handle));
+    QVERIFY(!glIsTexture(name));
+}
+#endif
 
 void UpscaleRenderTest::allocationIgnoresEarlierErrors()
 {
