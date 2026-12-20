@@ -72,8 +72,13 @@ public:
     /** What a submission report is made of for @p window; see UpscaleIdentityService::reportFacts(). */
     QVariantMap reportFacts(EffectWindow *window) const;
     int requestedEffectChainPosition() const override;
+#if UPSCALE_DRAW_WINDOW_DEVICE
+    bool drawWindow(RenderDevice *device, const RenderTarget &target, const RenderViewport &viewport,
+                    EffectWindow *window, int mask, const UpscaleRegion &region, WindowPaintData &data) override;
+#else
     UpscalePaintResult drawWindow(const RenderTarget &target, const RenderViewport &viewport, EffectWindow *window,
                                   int mask, const UpscaleRegion &region, WindowPaintData &data) override;
+#endif
     QString build() const;
     QString status() const;
     /**
@@ -91,6 +96,9 @@ public:
     void preparePaintArea(ScreenPrePaintData &data);
 
 private:
+#if UPSCALE_RENDER_DEVICE_API
+    void setRenderDevice(RenderDevice *device);
+#endif
     // Prepare selection, settings and resolution requests for this paint pass.
     // Queries below only read the result or inspect current window state.
     void prepareFrame(UpscaleOutput *output);

@@ -16,9 +16,11 @@
 
 #include "eligibility.h"
 #include "modeoverride.h"
+#include "scaler.h"
 #include "waylandscale.h"
 
 #include "effect/effecthandler.h"
+#include "scene/workspacescene.h"
 #include "wayland/surface.h"
 #include "window.h"
 
@@ -86,16 +88,31 @@ EffectWindow *UpscaleEffect::drawnAt(const QPointF &position) const
     return drawn && drawn->screen() == output && upscaleDrawnOverOutput(drawn) ? drawn : nullptr;
 }
 
-// The render-device API's own prePaintScreen() is in upscale.cpp.
+#if UPSCALE_RENDER_DEVICE_API
+// Use the device of the window pass where KWin supplies it, otherwise the
+// screen's. The scaler borrows the renderer and must go when it changes.
+void UpscaleEffect::setRenderDevice(RenderDevice *device)
+{
+    ItemRenderer *renderer = effects->scene()->renderer(device);
+    if (m_renderer != renderer) {
+        m_scaler.reset();
+        m_renderer = renderer;
+    }
+}
+#endif
+
 #if UPSCALE_PREPAINT_PRESENT_TIME
 void UpscaleEffect::prePaintScreen(ScreenPrePaintData &data, std::chrono::milliseconds presentTime)
 {
     preparePaintArea(data);
     effects->prePaintScreen(data, presentTime);
 }
-#elif !UPSCALE_RENDER_DEVICE_API
+#else
 void UpscaleEffect::prePaintScreen(ScreenPrePaintData &data)
 {
+#if UPSCALE_RENDER_DEVICE_API && !UPSCALE_DRAW_WINDOW_DEVICE
+    setRenderDevice(data.view->renderDevice());
+#endif
     preparePaintArea(data);
     effects->prePaintScreen(data);
 }

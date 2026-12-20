@@ -116,14 +116,13 @@ set(CMAKE_REQUIRED_LIBRARIES
 )
 set(CMAKE_REQUIRED_QUIET ON)
 
-# Both probes answer from KWin's installed headers, and nothing in this tree
+# The probes answer from KWin's installed headers, and nothing in this tree
 # changes when those are replaced. Their results are cache entries, so a KWin
 # upgraded under an existing build directory would be answered from the cache
 # and the build would select the API the previous KWin had - the wrong-API
 # build this probe exists to prevent. Two of the distributions packaged here
 # roll, so that upgrade is the normal case rather than an unusual one. Discard
-# the previous answer and ask again on every configure; the cost is two
-# try_compile runs, paid once per configure and not per build.
+# the previous answers and ask again on every configure.
 
 # A probe that answers "no" because it could not compile at all would pick an
 # API silently and wrongly, which is the failure this replaces. So establish
@@ -157,6 +156,21 @@ check_cxx_source_compiles(
     }
     int main() { return 0; }"
     UPSCALE_KWIN_PAINT_RETURNS_BOOL
+)
+# KWin passed the render device to drawWindow() after the paint callbacks
+# already returned bool. The two signatures occur even in builds reporting
+# the same version, so ask the base class which one overrides it.
+unset(UPSCALE_KWIN_DRAW_WINDOW_DEVICE CACHE)
+check_cxx_source_compiles(
+    "#include \"effect/effect.h\"
+    struct Probe : KWin::Effect
+    {
+        bool drawWindow(KWin::RenderDevice *, const KWin::RenderTarget &,
+                        const KWin::RenderViewport &, KWin::EffectWindow *, int,
+                        const KWin::Region &, KWin::WindowPaintData &) override;
+    };
+    int main() { return 0; }"
+    UPSCALE_KWIN_DRAW_WINDOW_DEVICE
 )
 # Whether prePaintScreen() is still told the frame's presentation time. KWin
 # 6.7 dropped that parameter while its callbacks still return void, so this is
@@ -234,12 +248,18 @@ if(UPSCALE_KWIN_PAINT_RETURNS_BOOL)
 else()
     add_definitions(-DUPSCALE_RENDER_DEVICE_API=0)
 endif()
+if(UPSCALE_KWIN_DRAW_WINDOW_DEVICE)
+    add_definitions(-DUPSCALE_DRAW_WINDOW_DEVICE=1)
+else()
+    add_definitions(-DUPSCALE_DRAW_WINDOW_DEVICE=0)
+endif()
 if(UPSCALE_KWIN_PREPAINT_PRESENT_TIME)
     add_definitions(-DUPSCALE_PREPAINT_PRESENT_TIME=1)
 else()
     add_definitions(-DUPSCALE_PREPAINT_PRESENT_TIME=0)
 endif()
 message(STATUS "KWin effect callbacks return bool: ${UPSCALE_KWIN_PAINT_RETURNS_BOOL}")
+message(STATUS "KWin drawWindow takes a render device: ${UPSCALE_KWIN_DRAW_WINDOW_DEVICE}")
 message(
     STATUS
     "KWin prePaintScreen takes a presentation time: ${UPSCALE_KWIN_PREPAINT_PRESENT_TIME}"

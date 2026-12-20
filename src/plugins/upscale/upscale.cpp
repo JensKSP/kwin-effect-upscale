@@ -11,6 +11,7 @@
 #include "eligibility.h"
 #include "modeoverride.h"
 #include "pictureinput.h"
+#include "rendercontext.h"
 #include "resolution.h"
 #include "scaler.h"
 #include "settings.h"
@@ -117,26 +118,13 @@ UpscaleEffect::UpscaleEffect(ItemRenderer *renderer)
     }
 }
 
-#if UPSCALE_RENDER_DEVICE_API
-void UpscaleEffect::prePaintScreen(ScreenPrePaintData &data)
-{
-    ItemRenderer *renderer = effects->scene()->renderer(data.view->renderDevice());
-    if (m_renderer != renderer) {
-        m_scaler.reset();
-        m_renderer = renderer;
-    }
-    preparePaintArea(data);
-    effects->prePaintScreen(data);
-}
-#endif
-
 UpscaleEffect::~UpscaleEffect()
 {
     upscaleSetToldMode(nullptr);
     upscaleSetResizedGeometry(nullptr);
     m_waylandScale.reset();
     m_x11Resolution.reset();
-    effects->makeOpenGLContextCurrent();
+    makeUpscaleContextCurrent(effects);
     m_scaler.reset();
     m_display.hide();
 }
@@ -167,7 +155,7 @@ void UpscaleEffect::releaseWhatTheGameLeftBehind()
         // Two textures and their framebuffers at the game's resolution, which
         // is tens of megabytes of video memory at 4K. Nothing on any screen
         // can use them now, and the next game builds its own.
-        effects->makeOpenGLContextCurrent();
+        makeUpscaleContextCurrent(effects);
         m_scaler.reset();
     }
 }
@@ -233,12 +221,12 @@ void UpscaleEffect::reconfigure(ReconfigureFlags flags)
     m_unsupportedColors.clear();
     m_refusedFilters.clear();
     m_passRefusals.clear();
-    effects->makeOpenGLContextCurrent();
-    // Read once, where a context is guaranteed current: the settings page asks
-    // for status outside every paint pass, and an unknown machine's limit is
-    // exactly what a report from it has to carry.
+    // The settings page asks for this limit outside a paint pass. Leave it
+    // unknown if we cannot make the compositor's context current.
     GLint maximumTexture = 0;
-    glGetIntegerv(GL_MAX_TEXTURE_SIZE, &maximumTexture);
+    if (makeUpscaleContextCurrent(effects)) {
+        glGetIntegerv(GL_MAX_TEXTURE_SIZE, &maximumTexture);
+    }
     m_maximumTexture = int(maximumTexture);
     m_scaler.reset();
     m_display.reconfigure();
@@ -251,7 +239,8 @@ void UpscaleEffect::reconfigure(ReconfigureFlags flags)
 
 bool UpscaleEffect::supported()
 {
-    if (!effects->isOpenGLCompositing()) {
+    const auto context = upscaleOpenGLContext(effects);
+    if (!context || !context->makeCurrent()) {
         return false;
     }
     // The shaders ask for high precision and cannot do without it: medium
@@ -267,7 +256,6 @@ bool UpscaleEffect::supported()
             return false;
         }
     }
-    const auto context = effects->openglContext();
 #if UPSCALE_RENDER_DEVICE_API
     // KWin dropped its desktop OpenGL backend along with this API, so version
     // 3.0 means OpenGL ES 3.0 and supplies the GLSL ES 3.00 the shaders need.
@@ -445,8 +433,13 @@ UpscaleRefusal UpscaleEffect::rememberPassRefusal(EffectWindow *window, UpscaleR
     return refusal;
 }
 
+#if UPSCALE_DRAW_WINDOW_DEVICE
+bool UpscaleEffect::drawWindow(RenderDevice *device, const RenderTarget &target, const RenderViewport &viewport,
+                               EffectWindow *window, int mask, const UpscaleRegion &region, WindowPaintData &data)
+#else
 UpscalePaintResult UpscaleEffect::drawWindow(const RenderTarget &target, const RenderViewport &viewport, EffectWindow *window,
                                              int mask, const UpscaleRegion &region, WindowPaintData &data)
+#endif
 {
     if (coveredByDrawn(window)) {
         // Under a picture drawn over its output, where nothing of it shows.
@@ -456,6 +449,9 @@ UpscalePaintResult UpscaleEffect::drawWindow(const RenderTarget &target, const R
         return;
 #endif
     }
+#if UPSCALE_DRAW_WINDOW_DEVICE
+    setRenderDevice(device);
+#endif
     // Selection is shared by the draws in this paint pass. Check the actual
     // window again before using its surface, which may have been replaced.
     const bool canRender = m_renderer && eligible(window);
@@ -509,7 +505,9 @@ UpscalePaintResult UpscaleEffect::drawWindow(const RenderTarget &target, const R
     if (!m_inPaint || !window || m_paintOutput == window->screen()) {
         m_renderedInputs.remove(window);
     }
-#if UPSCALE_RENDER_DEVICE_API
+#if UPSCALE_DRAW_WINDOW_DEVICE
+    return effects->drawWindow(device, target, viewport, window, mask, region, data);
+#elif UPSCALE_RENDER_DEVICE_API
     return effects->drawWindow(target, viewport, window, mask, region, data);
 #else
     effects->drawWindow(target, viewport, window, mask, region, data);
