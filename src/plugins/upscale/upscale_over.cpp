@@ -24,6 +24,10 @@
 #include "wayland/surface.h"
 #include "window.h"
 
+#if UPSCALE_RENDER_DEVICE_API && __has_include("core/gpumanager.h")
+#include "core/gpumanager.h"
+#endif
+
 #include <algorithm>
 
 namespace KWin
@@ -89,6 +93,22 @@ EffectWindow *UpscaleEffect::drawnAt(const QPointF &position) const
 }
 
 #if UPSCALE_RENDER_DEVICE_API
+void UpscaleEffect::watchRenderDevices()
+{
+#if __has_include("core/gpumanager.h")
+    // The device owns the EGL display borrowed by its contexts. Drop the
+    // references held by both caches before the display goes away. The
+    // overlay and scaler may have last drawn on different devices.
+    if (GpuManager *manager = GpuManager::self()) {
+        connect(manager, &GpuManager::renderDeviceRemoved, this, [this]() {
+            m_renderer = nullptr;
+            m_scaler.reset();
+            m_display.hide();
+        });
+    }
+#endif
+}
+
 // Use the device of the window pass where KWin supplies it, otherwise the
 // screen's. The scaler borrows the renderer and must go when it changes.
 bool UpscaleEffect::setRenderDevice(RenderDevice *device)

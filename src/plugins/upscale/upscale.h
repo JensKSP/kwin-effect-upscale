@@ -98,6 +98,7 @@ public:
 
 private:
 #if UPSCALE_RENDER_DEVICE_API
+    void watchRenderDevices();
     bool setRenderDevice(RenderDevice *device);
 #endif
     // Prepare selection, settings and resolution requests for this paint pass.

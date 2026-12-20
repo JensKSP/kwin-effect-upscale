@@ -89,7 +89,9 @@ UpscaleEffect::UpscaleEffect(ItemRenderer *renderer)
     // What a Wayland client was told its screen is, which a plain window it
     // sized to that screen is measured against; see upscaleDrawnOverOutput().
     shareToldModes();
-#if !UPSCALE_RENDER_DEVICE_API
+#if UPSCALE_RENDER_DEVICE_API
+    watchRenderDevices();
+#else
     if (!m_renderer) {
         m_renderer = effects->scene()->renderer();
     }
@@ -449,14 +451,17 @@ UpscalePaintResult UpscaleEffect::drawWindow(const RenderTarget &target, const R
         return;
 #endif
     }
+    // Selection is shared by the draws in this paint pass. Check the actual
+    // window again before using its surface, which may have been replaced.
+    const bool eligibleWindow = window && eligible(window);
 #if UPSCALE_DRAW_WINDOW_DEVICE
-    if (!setRenderDevice(device)) {
+    // An ordinary window on another GPU has no use for the scaler. Keep
+    // the game's buffers and shaders until a pass needs that other device.
+    if (eligibleWindow && !setRenderDevice(device)) {
         return false;
     }
 #endif
-    // Selection is shared by the draws in this paint pass. Check the actual
-    // window again before using its surface, which may have been replaced.
-    const bool canRender = m_renderer && eligible(window);
+    const bool canRender = eligibleWindow && m_renderer;
     if (canRender) {
         prepareFrame(m_paintOutput);
     }
