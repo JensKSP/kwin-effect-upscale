@@ -7,6 +7,7 @@
 #pragma once
 
 #include "compatibility.h"
+#include "glresource.h"
 
 #include <QFont>
 #include <QImage>
@@ -109,7 +110,7 @@ private:
     // that a block whose budget arrives after its text is built only once.
     mutable bool m_fitted = false;
     mutable QImage m_image;
-    std::unique_ptr<GLTexture> m_texture;
+    UpscaleGLResource<GLTexture> m_texture;
 };
 
 } // namespace KWin

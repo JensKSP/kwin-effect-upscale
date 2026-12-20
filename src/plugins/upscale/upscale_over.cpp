@@ -16,11 +16,17 @@
 
 #include "eligibility.h"
 #include "modeoverride.h"
+#include "scaler.h"
 #include "waylandscale.h"
 
 #include "effect/effecthandler.h"
+#include "scene/workspacescene.h"
 #include "wayland/surface.h"
 #include "window.h"
+
+#if UPSCALE_RENDER_DEVICE_API && __has_include("core/gpumanager.h")
+#include "core/gpumanager.h"
+#endif
 
 #include <algorithm>
 
@@ -86,16 +92,48 @@ EffectWindow *UpscaleEffect::drawnAt(const QPointF &position) const
     return drawn && drawn->screen() == output && upscaleDrawnOverOutput(drawn) ? drawn : nullptr;
 }
 
-// The render-device API's own prePaintScreen() is in upscale.cpp.
+#if UPSCALE_RENDER_DEVICE_API
+void UpscaleEffect::watchRenderDevices()
+{
+#if __has_include("core/gpumanager.h")
+    // The device owns the EGL display borrowed by its contexts. Drop the
+    // references held by both caches before the display goes away. The
+    // overlay and scaler may have last drawn on different devices.
+    if (GpuManager *manager = GpuManager::self()) {
+        connect(manager, &GpuManager::renderDeviceRemoved, this, [this]() {
+            m_renderer = nullptr;
+            m_scaler.reset();
+            m_display.hide();
+        });
+    }
+#endif
+}
+
+// Use the device of the window pass where KWin supplies it, otherwise the
+// screen's. The scaler borrows the renderer and must go when it changes.
+bool UpscaleEffect::setRenderDevice(RenderDevice *device)
+{
+    ItemRenderer *renderer = effects->scene()->renderer(device);
+    if (m_renderer != renderer || (UPSCALE_DRAW_WINDOW_DEVICE && !m_scaler.isCurrent())) {
+        m_renderer = renderer;
+        return m_scaler.reset();
+    }
+    return true;
+}
+#endif
+
 #if UPSCALE_PREPAINT_PRESENT_TIME
 void UpscaleEffect::prePaintScreen(ScreenPrePaintData &data, std::chrono::milliseconds presentTime)
 {
     preparePaintArea(data);
     effects->prePaintScreen(data, presentTime);
 }
-#elif !UPSCALE_RENDER_DEVICE_API
+#else
 void UpscaleEffect::prePaintScreen(ScreenPrePaintData &data)
 {
+#if UPSCALE_RENDER_DEVICE_API && !UPSCALE_DRAW_WINDOW_DEVICE
+    setRenderDevice(data.view->renderDevice());
+#endif
     preparePaintArea(data);
     effects->prePaintScreen(data);
 }

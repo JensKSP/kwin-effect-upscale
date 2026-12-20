@@ -17,6 +17,7 @@
 #include "eligibility.h"
 #include "matching.h"
 #include "modeoverride.h"
+#include "rendercontext.h"
 #include "resolution.h"
 #include "settings.h"
 #include "snapshot.h"
@@ -229,7 +230,7 @@ QVariantMap UpscaleEffect::reportFacts(EffectWindow *window) const
         {QStringLiteral("kwin"), QString(KWIN_VERSION_STRING)},
         {QStringLiteral("graphics"), state.graphics},
     };
-    if (const auto context = effects->openglContext()) {
+    if (const auto context = upscaleOpenGLContext(effects)) {
         facts.insert(QStringLiteral("renderer"), QString::fromLatin1(context->renderer()));
         facts.insert(QStringLiteral("driver"), QString::fromLatin1(context->openglVersionString()));
     }

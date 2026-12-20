@@ -11,6 +11,7 @@
 #include "diagnostics.h"
 #include "display.h"
 #include "eligibility.h"
+#include "glresource.h"
 #include "settings.h"
 
 #include <QHash>
@@ -72,8 +73,13 @@ public:
     /** What a submission report is made of for @p window; see UpscaleIdentityService::reportFacts(). */
     QVariantMap reportFacts(EffectWindow *window) const;
     int requestedEffectChainPosition() const override;
+#if UPSCALE_DRAW_WINDOW_DEVICE
+    bool drawWindow(RenderDevice *device, const RenderTarget &target, const RenderViewport &viewport,
+                    EffectWindow *window, int mask, const UpscaleRegion &region, WindowPaintData &data) override;
+#else
     UpscalePaintResult drawWindow(const RenderTarget &target, const RenderViewport &viewport, EffectWindow *window,
                                   int mask, const UpscaleRegion &region, WindowPaintData &data) override;
+#endif
     QString build() const;
     QString status() const;
     /**
@@ -91,6 +97,10 @@ public:
     void preparePaintArea(ScreenPrePaintData &data);
 
 private:
+#if UPSCALE_RENDER_DEVICE_API
+    void watchRenderDevices();
+    bool setRenderDevice(RenderDevice *device);
+#endif
     // Prepare selection, settings and resolution requests for this paint pass.
     // Queries below only read the result or inspect current window state.
     void prepareFrame(UpscaleOutput *output);
@@ -128,7 +138,7 @@ private:
         bool valid = false;
     };
     FrameSelection m_frame;
-    std::unique_ptr<UpscaleScaler> m_scaler;
+    UpscaleGLResource<UpscaleScaler> m_scaler;
     // Talks to a recognized application when it connects, which is before any
     // window of it exists. It therefore outlives individual windows and is
     // created once, not per candidate.
