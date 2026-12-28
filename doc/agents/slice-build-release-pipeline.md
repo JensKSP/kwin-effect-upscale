@@ -615,7 +615,10 @@ and the `version` step answered `build=true` for the older `dd41aa0`.
 
 `tools/nightly_order.py` now compares the commit with the one the published
 release records, for both. It does not read the tag, which can be moved or
-deleted without the packages changing.
+deleted without the packages changing. A scheduled run skips the packages of a
+commit only where the release and the tag both name it. With the tag alone, one
+that somebody moved to the head of `master` would stop every nightly until
+`master` moves.
 
 Observed: asked about the real repository, it refuses `c141535` and lets
 `e0a92fb` pass. The new tests fail against the old publisher and the old

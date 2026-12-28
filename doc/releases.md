@@ -61,8 +61,8 @@ Laid down by Jens, 2026-09-17.
   that needs a stable URL for a fixed build.
 - **An older nightly never replaces a newer one.** A run that is started again
   keeps the commit it had. Where the published nightly was built from a commit
-  that is not an ancestor of it, nothing is built and the publisher refuses. The
-  head of `master` may always be published, so a nightly that is not from
+  that is not an ancestor of it, no packages are built and the publisher refuses.
+  The head of `master` may always be published, so a nightly that is not from
   `master` as it is now gives way to the next new run.
 - **A merge that changes a workflow file stops a release that is still being
   built.** GitHub refuses to publish a commit that holds a file under

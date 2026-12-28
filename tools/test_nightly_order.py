@@ -88,12 +88,24 @@ class BuildDecisionTest(unittest.TestCase):
         return self.git("rev-parse", "HEAD")
 
     def decide(
-        self, commit: str, published: str, *, event: str = "schedule", verify_only: bool = False
+        self,
+        commit: str,
+        published: str,
+        *,
+        tag: str | None = None,
+        event: str = "schedule",
+        verify_only: bool = False,
     ) -> tuple[str, str]:
-        """Run the step as GitHub does; return its `build` output and its summary."""
+        """Run the step as GitHub does; return its `build` output and its summary.
+
+        The tag names the published commit unless another is given, or none.
+        """
         self.git("checkout", "--quiet", "--detach", commit)
-        if published not in ("", "unanswered"):
-            self.git("tag", "--force", "nightly", published)
+        self.git("update-ref", "--no-deref", "-d", "refs/tags/nightly")
+        if tag is None and published != "unanswered":
+            tag = published
+        if tag:
+            self.git("tag", "nightly", tag)
         output, summary = self.root / "output", self.root / "summary"
         output.write_text("")
         summary.write_text("")
@@ -146,6 +158,26 @@ class BuildDecisionTest(unittest.TestCase):
         self.assertIn("master has not moved", summary)
         decision = self.decide(self.newest, self.newest, event="workflow_dispatch")
         self.assertEqual(decision, ("true", ""))
+
+    def test_a_tag_that_somebody_moved_or_deleted_stops_nothing(self) -> None:
+        """Only a release and a tag that both name the commit make it published."""
+        for published, tag in (
+            (self.older, self.newest),
+            ("", self.newest),
+            (self.newest, self.older),
+            (self.newest, self.elsewhere),
+            (self.newest, ""),
+        ):
+            with self.subTest(published=published, tag=tag):
+                self.assertEqual(self.decide(self.newest, published, tag=tag), ("true", ""))
+
+    def test_a_moved_tag_does_not_hide_a_newer_nightly(self) -> None:
+        """The release says what its packages were built from."""
+        for tag in (self.older, self.middle, self.elsewhere, ""):
+            with self.subTest(tag=tag):
+                build, summary = self.decide(self.middle, self.newest, tag=tag)
+                self.assertEqual(build, "false")
+                self.assertIn(f"built from {self.newest}", summary)
 
     def test_a_nightly_from_elsewhere_yields_to_the_head_of_master(self) -> None:
         """An older run cannot tell what it would replace; a new one always builds."""

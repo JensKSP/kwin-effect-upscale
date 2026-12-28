@@ -3,13 +3,15 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Say why a commit must not replace the published nightly.
 
-    nightly_order.py <owner/repository> <commit>
+    nightly_order.py <owner/repository> [<commit>]
 
-Prints the reason, or an empty line where the commit may be published. A run that is
-started again keeps the commit it had, while a later run may have published a
-newer one. The nightly asks before it builds, and publish-release.py asks again
-right before it deletes the published release. The token is read from GH_TOKEN,
-as the gh command line reads it.
+Prints the reason, or an empty line where the commit may be published. Without a
+commit it prints the one the published nightly was built from, if any.
+
+A run that is started again keeps the commit it had, while a later run may have
+published a newer one. The nightly asks before it builds, and publish-release.py
+asks again right before it deletes the published release. The token is read from
+GH_TOKEN, as the gh command line reads it.
 """
 
 from __future__ import annotations
@@ -53,8 +55,9 @@ def contains(repository: str, commit: str, published: str) -> bool:
     try:
         status = ask(f"repos/{repository}/compare/{published}...{commit}", ".status")
     except RuntimeError as error:
-        # The answer for a commit that is gone from the repository, and for two
-        # that have no history in common.
+        # The repository has answered twice by now, so this is not about access:
+        # it is the answer for a commit that is gone from the repository, and
+        # for two that have no history in common.
         if "HTTP 404" in str(error):
             return False
         raise
@@ -81,11 +84,11 @@ def reason_to_keep(repository: str, commit: str) -> str:
 
 
 def main(argv: list[str]) -> int:
-    """Print the reason for the nightly workflow, which then builds nothing."""
-    if len(argv) != 2:  # noqa: PLR2004
+    """Answer the nightly workflow, which builds no packages where there is a reason."""
+    if len(argv) not in {1, 2}:
         print(__doc__, file=sys.stderr)
         return 2
-    print(reason_to_keep(argv[0], argv[1]))
+    print(reason_to_keep(*argv) if argv[1:] else published_commit(*argv))
     return 0
 
 
