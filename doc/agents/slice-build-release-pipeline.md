@@ -622,7 +622,8 @@ until `master` moves.
 
 Where the two commits have diverged, or the release names a branch instead of a
 commit, the run fails and names the command that deletes the old release. For
-two without a common ancestor GitHub answers 404, and the run fails with that.
+two without a common ancestor GitHub answers 404, and the run fails with that
+and says what to check.
 Letting the head of `master` replace such a nightly was tried and dropped in
 review: only a rewritten `master` or a release made by hand leads there, and the
 deletion cannot be taken back. The publisher deletes the release it compared by
@@ -642,4 +643,5 @@ GitHub should refuse their releases itself, as it did on 2026-12-19. That
 refusal was not observed for a run that was started again.
 
 Where only some jobs are started again, the others keep their outputs. If the
-`version` job is not among them, the publisher alone decides.
+`version` job is not among them, the publisher alone decides. It also decides
+alone about drafts, which GitHub lists only for a token that may write.

@@ -79,7 +79,17 @@ def reason_to_keep(repository: str, commit: str, published: str) -> str:
             f"Not published: the nightly's release names {published!r}, not a commit. {advice}"
         )
         raise SystemExit(message)
-    status = ask(f"repos/{repository}/compare/{published}...{commit}", ".status")
+    try:
+        status = ask(f"repos/{repository}/compare/{published}...{commit}", ".status")
+    except RuntimeError as error:
+        # A 404 can mean that a commit is gone, that the two share no history or
+        # that the token may not read them. None of it says that the nightly may go.
+        message = (
+            f"{error}\nThe nightly has not been changed. If this happens again, check that the "
+            f"token may read the repository, and that {published}, which the nightly was built "
+            f"from, still exists and shares its history with {commit}."
+        )
+        raise RuntimeError(message) from error
     if status in {"ahead", "identical"}:
         return ""
     if status == "behind":

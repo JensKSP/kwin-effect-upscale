@@ -191,6 +191,7 @@ class BuildDecisionTest(unittest.TestCase):
         for published, reason in (
             (self.elsewhere, "gh release delete nightly"),
             (self.unrelated, "No common ancestor"),
+            (self.unrelated, f"still exists and shares its history with {self.newest}"),
             ("nameless", "names '', not a commit"),
         ):
             with self.subTest(reason=reason):
@@ -253,6 +254,16 @@ class OrderTest(unittest.TestCase):
                 ):
                     reason_to_keep("example/project", "a" * 40, published)
         ask.assert_not_called()
+
+    def test_a_comparison_that_fails_says_what_to_check(self) -> None:
+        """GitHub's own words stay, and nothing suggests to delete the nightly."""
+        with (
+            mock.patch("nightly_order.ask", side_effect=RuntimeError("Not Found (HTTP 404)")),
+            self.assertRaises(RuntimeError) as failure,
+        ):
+            reason_to_keep("example/project", "a" * 40, "b" * 40)
+        self.assertRegex(str(failure.exception), r"HTTP 404\)\n.*check that the token may read")
+        self.assertNotIn("delete", str(failure.exception))
 
     def test_an_answer_nobody_expects_is_an_error(self) -> None:
         """It says nothing about the two commits, so there is no advice either."""
