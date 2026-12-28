@@ -14,6 +14,7 @@ import time
 from pathlib import Path
 
 import ci_targets
+from nightly_order import reason_to_keep
 from release_assets import digest, validate_version
 
 
@@ -89,6 +90,13 @@ def change(repository: str, commit: str, *command: str, nightly: bool) -> None:
             if files:
                 raise SystemExit(refusal(files, commit, nightly=nightly)) from error
         raise
+
+
+def keep_newer_nightly(repository: str, commit: str) -> None:
+    """Stop where the published nightly is not from this commit's history."""
+    reason = reason_to_keep(repository, commit)
+    if reason:
+        raise SystemExit(reason)
 
 
 def promote(repository: str, release_id: int, tag: str, commit: str) -> None:
@@ -270,6 +278,10 @@ def main() -> None:
     if not nightly and tag in releases and not releases[tag]:
         verify_download(tag, arguments.directory)
         return
+    if nightly:
+        # Also asked below, where it counts. Here it spares the upload and a
+        # draft that nobody would publish.
+        keep_newer_nightly(repository, commit)
     title = f"{'Nightly' if nightly else 'kwin-effect-upscale'} {arguments.version}"
     if draft not in releases:
         command = [
@@ -326,6 +338,8 @@ def main() -> None:
         files = outdated_workflows(repository, commit)
         if files:
             raise SystemExit(refusal(files, commit, nightly=nightly))
+        # Last of all, because the deletion is what cannot be taken back.
+        keep_newer_nightly(repository, commit)
         run("gh", "release", "delete", tag, "--cleanup-tag", "--yes")
     promote(repository, release_id, tag, commit)
 

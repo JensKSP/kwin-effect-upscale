@@ -15,6 +15,12 @@ import ci_targets
 
 PUBLISH = Path(__file__).with_name("publish-release.py").resolve()
 
+# The master the simulated GitHub knows, oldest commit first, and a commit on no
+# branch of it. A commit that is neither is gone from the repository.
+MASTER = [digit * 40 for digit in "123"]
+ELSEWHERE = "e" * 40
+GONE = "0" * 40
+
 
 class PublicationTest(unittest.TestCase):
     """Protect the old nightly until verification, then recover promotion errors."""
@@ -41,6 +47,9 @@ args = sys.argv[1:]
 with Path("calls.jsonl").open("a") as stream:
     stream.write(json.dumps(args) + "\\n")
 mode = os.environ["TEST_FAILURE"]
+published = os.environ["TEST_PUBLISHED"]
+if mode == "late-nightly" and Path("uploaded").exists():
+    published = "3" * 40
 if args[:3] == ["api", "--method", "PATCH"]:
     state = Path("promotion-attempts")
     count = int(state.read_text()) + 1 if state.exists() else 1
@@ -57,6 +66,23 @@ elif args[0] == "api" and "/contents/" in args[1]:
     print(json.dumps(["ci.yml", "old" if built or not changed else "new"]))
     if mode == "added-workflow" and not built:
         print(json.dumps(["added.yml", "new"]))
+elif args[0] == "api" and "/compare/" in args[1]:
+    if mode == "compare":
+        sys.exit("gh: Bad Gateway (HTTP 502)")
+    base, head = args[1].rpartition("/")[2].split("...")
+    master = [digit * 40 for digit in "123"]
+    if base == "0" * 40:
+        sys.exit("gh: Not Found (HTTP 404)")
+    if base not in master:
+        print("diverged")
+    else:
+        ahead = master.index(head) - master.index(base)
+        print("ahead" if ahead > 0 else "behind" if ahead else "identical")
+elif args[0] == "api" and args[1].endswith("/git/ref/heads/master"):
+    print(os.environ["TEST_HEAD"])
+elif args[0] == "api" and ".target_commitish" in args[-1]:
+    print(json.dumps(["v0.1.0", False, "master"]))
+    print(json.dumps(["nightly", mode == "draft", published]))
 elif args[0] == "api":
     if mode == "api":
         sys.exit(1)
@@ -94,9 +120,15 @@ elif args[1] == "download":
         binary.chmod(0o755)
 
     def publish(
-        self, failure: str = "", channel: str = "nightly"
+        self,
+        failure: str = "",
+        channel: str = "nightly",
+        commit: str = MASTER[-1],
+        published: str = MASTER[0],
     ) -> subprocess.CompletedProcess[str]:
         """Execute the real publication entry point against the simulated service."""
+        (self.root / "calls.jsonl").unlink(missing_ok=True)
+        (self.root / "uploaded").unlink(missing_ok=True)
         return subprocess.run(
             [sys.executable, str(PUBLISH), "0.1.0", channel, "assets"],
             cwd=self.root,
@@ -107,9 +139,11 @@ elif args[1] == "download":
                 **os.environ,
                 "PATH": str(self.root) + os.pathsep + os.environ["PATH"],
                 "GITHUB_REPOSITORY": "example/project",
-                "GITHUB_SHA": "a" * 40,
+                "GITHUB_SHA": commit,
                 "GITHUB_RUN_ID": "42",
                 "TEST_FAILURE": failure,
+                "TEST_HEAD": MASTER[-1],
+                "TEST_PUBLISHED": published,
             },
         )
 
@@ -129,8 +163,6 @@ elif args[1] == "download":
             "view",
         ):
             with self.subTest(failure=failure):
-                (self.root / "calls.jsonl").unlink(missing_ok=True)
-                (self.root / "uploaded").unlink(missing_ok=True)
                 result = self.publish(failure)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertFalse(any(call[:2] == ["release", "delete"] for call in self.calls()))
@@ -141,7 +173,6 @@ elif args[1] == "download":
         """GitHub's bare 403 does not say that a merge changed a workflow file."""
         for failure in ("workflow", "late-workflow"):
             with self.subTest(failure=failure):
-                (self.root / "uploaded").unlink(missing_ok=True)
                 result = self.publish(failure)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("the default branch differ in ci.yml", result.stderr)
@@ -201,6 +232,72 @@ elif args[1] == "download":
         self.assertEqual(
             self.calls()[-1][:4], ["api", "--method", "PATCH", "repos/example/project/releases/123"]
         )
+
+    def test_older_or_equal_nightly_is_replaced(self) -> None:
+        """Also where master has moved on since the run started."""
+        for commit, published in (
+            (MASTER[2], MASTER[1]),
+            (MASTER[2], MASTER[2]),
+            (MASTER[1], MASTER[0]),
+            (MASTER[1], MASTER[1]),
+        ):
+            with self.subTest(commit=commit[0], published=published[0]):
+                result = self.publish(commit=commit, published=published)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                *_, question, deletion, promotion = self.calls()
+                self.assertRegex(question[1], r"/git/ref/heads/master$|/compare/")
+                self.assertEqual(deletion[:3], ["release", "delete", "nightly"])
+                self.assertIn(f"target_commitish={commit}", promotion)
+
+    def test_newer_nightly_is_not_replaced(self) -> None:
+        """A run started again has its old commit, and by then a newer one is out."""
+        for commit, published in ((MASTER[0], MASTER[1]), (MASTER[1], MASTER[2])):
+            with self.subTest(commit=commit[0], published=published[0]):
+                result = self.publish(commit=commit, published=published)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(f"built from {published}", result.stderr)
+                self.assertIn(f"not an ancestor of {commit}", result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+                # Not even a draft is left behind.
+                self.assertFalse(any(call[0] == "release" for call in self.calls()))
+                self.assertFalse(any("PATCH" in call for call in self.calls()))
+
+    def test_newer_nightly_published_during_the_upload_is_kept(self) -> None:
+        """What was asked before the upload does not count at the deletion."""
+        result = self.publish("late-nightly", commit=MASTER[1])
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(f"built from {MASTER[2]}", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+        operations = [call[1] for call in self.calls() if call[0] == "release"]
+        self.assertEqual(operations, ["create", "upload", "download", "view"])
+        self.assertFalse(any("PATCH" in call for call in self.calls()))
+
+    def test_nightly_from_elsewhere_is_replaced_by_the_head_of_master_alone(self) -> None:
+        """After a rewritten master it must neither fall to an old run nor stay for ever."""
+        for published in (ELSEWHERE, GONE):
+            with self.subTest(published=published[0]):
+                result = self.publish(commit=MASTER[1], published=published)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(f"built from {published}", result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+                self.assertFalse(any(call[0] == "release" for call in self.calls()))
+                result = self.publish(commit=MASTER[2], published=published)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("PATCH", self.calls()[-1])
+
+    def test_nightly_that_became_a_draft_stops_nothing(self) -> None:
+        """GitHub makes a draft of a release whose tag somebody deletes."""
+        result = self.publish("draft", commit=MASTER[0], published=MASTER[2])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("PATCH", self.calls()[-1])
+
+    def test_unanswered_comparison_keeps_the_nightly(self) -> None:
+        """An error is not the answer that a commit is unknown, and never a yes."""
+        result = self.publish("compare", commit=MASTER[1])
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("HTTP 502", result.stderr)
+        self.assertNotIn("Not published:", result.stderr)
+        self.assertFalse(any(call[0] == "release" for call in self.calls()))
 
     def test_hosted_rename_keeps_previous_nightly_and_identifies_mismatch(self) -> None:
         """An unprepared Debian filename reproduces GitHub's asset renaming."""

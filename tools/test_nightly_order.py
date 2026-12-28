@@ -1,0 +1,171 @@
+# SPDX-FileCopyrightText: 2026 Jens Koehler <kwin-effect-upscale@koehler-speyer.de>
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Run the nightly's decision whether to build, in a Git repository of its own."""
+
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+import yaml
+from git_fixture import without_repository
+
+TOOLS = Path(__file__).resolve().parent
+WORKFLOW = TOOLS.parent / ".github/workflows/nightly.yml"
+
+# Answers what nightly_order.py asks from the fixture's own history.
+GITHUB = f"""#!{sys.executable}
+import json, os, subprocess, sys
+path = sys.argv[2]
+def git(*arguments):
+    command = ["git", *arguments]
+    return subprocess.run(command, capture_output=True, text=True, check=False)
+if os.environ["TEST_PUBLISHED"] == "unanswered":
+    sys.exit("gh: Bad Gateway (HTTP 502)")
+if path.endswith("/releases"):
+    if os.environ["TEST_PUBLISHED"]:
+        print(json.dumps(["nightly", False, os.environ["TEST_PUBLISHED"]]))
+elif path.endswith("/git/ref/heads/master"):
+    print(git("rev-parse", "master").stdout)
+else:
+    base, head = path.rpartition("/")[2].split("...")
+    if base == head:
+        print("identical")
+    elif git("merge-base", "--is-ancestor", base, head).returncode == 0:
+        print("ahead")
+    elif git("merge-base", "--is-ancestor", head, base).returncode == 0:
+        print("behind")
+    else:
+        print("diverged")
+"""
+
+
+class BuildDecisionTest(unittest.TestCase):
+    """The step of the workflow itself runs here, not a copy of it."""
+
+    def setUp(self) -> None:
+        """Make three commits on master and one beside them."""
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.environment = {
+            **without_repository(dict(os.environ)),
+            "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_CONFIG_SYSTEM": os.devnull,
+            **{
+                f"GIT_{role}_{field}": value
+                for role in ("AUTHOR", "COMMITTER")
+                for field, value in (("NAME", "Tester"), ("EMAIL", "tester@example.org"))
+            },
+        }
+        binary = self.root / "bin/gh"
+        binary.parent.mkdir()
+        binary.write_text(GITHUB)
+        binary.chmod(0o755)
+        self.checkout = self.root / "checkout"
+        self.checkout.mkdir()
+        (self.checkout / "tools").symlink_to(TOOLS)
+        project = "project(kwin-effect-upscale VERSION 0.1.0)\n"
+        (self.checkout / "CMakeLists.txt").write_text(project)
+        self.git("init", "--quiet", "--initial-branch=master")
+        self.older, self.middle, self.newest = (self.commit(name) for name in ("1", "2", "3"))
+        self.git("checkout", "--quiet", "--detach", self.older)
+        self.elsewhere = self.commit("elsewhere")
+        steps = yaml.safe_load(WORKFLOW.read_text())["jobs"]["version"]["steps"]
+        (self.step,) = (step["run"] for step in steps if step.get("id") == "check")
+
+    def git(self, *arguments: str) -> str:
+        """Run Git in the fixture and return what it prints."""
+        return subprocess.check_output(
+            ["git", *arguments], cwd=self.checkout, text=True, env=self.environment
+        ).strip()
+
+    def commit(self, subject: str) -> str:
+        """Add an empty commit and name it."""
+        self.git("commit", "--quiet", "--allow-empty", "--message", subject)
+        return self.git("rev-parse", "HEAD")
+
+    def decide(
+        self, commit: str, published: str, *, event: str = "schedule", verify_only: bool = False
+    ) -> tuple[str, str]:
+        """Run the step as GitHub does; return its `build` output and its summary."""
+        self.git("checkout", "--quiet", "--detach", commit)
+        if published not in ("", "unanswered"):
+            self.git("tag", "--force", "nightly", published)
+        output, summary = self.root / "output", self.root / "summary"
+        output.write_text("")
+        summary.write_text("")
+        subprocess.run(
+            ["bash", "-e", "-c", self.step.replace("${{ github.event_name }}", event)],
+            cwd=self.checkout,
+            check=True,
+            capture_output=True,
+            env={
+                **self.environment,
+                "PATH": f"{self.root / 'bin'}{os.pathsep}{os.environ['PATH']}",
+                "GITHUB_OUTPUT": str(output),
+                "GITHUB_REF": "refs/heads/master",
+                "GITHUB_REPOSITORY": "example/project",
+                "GITHUB_SHA": commit,
+                "GITHUB_STEP_SUMMARY": str(summary),
+                "TEST_PUBLISHED": published,
+                "VERIFY_ONLY": str(verify_only).lower(),
+            },
+        )
+        (build,) = (
+            line.removeprefix("build=")
+            for line in output.read_text().splitlines()
+            if line.startswith("build=")
+        )
+        return build, summary.read_text()
+
+    def test_a_newer_commit_is_built(self) -> None:
+        """An older nightly, or none, stands in the way of nothing."""
+        for commit, published in (
+            (self.newest, self.older),
+            (self.middle, self.older),
+            (self.newest, ""),
+        ):
+            with self.subTest(commit=commit, published=published):
+                self.assertEqual(self.decide(commit, published), ("true", ""))
+
+    def test_an_older_commit_is_not_built(self) -> None:
+        """Neither a scheduled run started again nor one started by hand."""
+        for event in ("schedule", "workflow_dispatch"):
+            with self.subTest(event=event):
+                build, summary = self.decide(self.older, self.newest, event=event)
+                self.assertEqual(build, "false")
+                self.assertIn(f"not an ancestor of {self.older}", summary)
+
+    def test_the_published_commit_is_built_only_by_hand(self) -> None:
+        """Its nightly would be the same again, which only a person can want."""
+        build, summary = self.decide(self.newest, self.newest)
+        self.assertEqual(build, "false")
+        self.assertIn("master has not moved", summary)
+        decision = self.decide(self.newest, self.newest, event="workflow_dispatch")
+        self.assertEqual(decision, ("true", ""))
+
+    def test_a_nightly_from_elsewhere_yields_to_the_head_of_master(self) -> None:
+        """An older run cannot tell what it would replace; a new one always builds."""
+        self.assertEqual(self.decide(self.middle, self.elsewhere)[0], "false")
+        self.assertEqual(self.decide(self.newest, self.elsewhere), ("true", ""))
+
+    def test_verification_builds_any_commit(self) -> None:
+        """It publishes nothing, and so does not ask what is published."""
+        for published in (self.newest, "unanswered"):
+            with self.subTest(published=published):
+                decision = self.decide(
+                    self.older, published, event="workflow_dispatch", verify_only=True
+                )
+                self.assertEqual(decision, ("true", ""))
+
+    def test_an_unanswered_question_stops_the_run(self) -> None:
+        """An error must not pass for the answer that nothing is in the way."""
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.decide(self.newest, "unanswered")
+
+
+if __name__ == "__main__":
+    unittest.main()

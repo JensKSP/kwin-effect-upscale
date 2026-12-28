@@ -78,16 +78,25 @@ jobs:
 
       - id: check
         env:
+          GH_TOKEN: ${{ github.token }}
           VERIFY_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.verify-only }}
         run: |
+          # A run that is started again keeps its old commit, and the publisher
+          # refuses that one where a newer nightly has been published since.
+          reason=
           if [ "$VERIFY_ONLY" != true ]; then
             test "$GITHUB_REF" = refs/heads/master
+            reason="$(python3 -B tools/nightly_order.py "$GITHUB_REPOSITORY" "$GITHUB_SHA")"
           fi
           python3 -B tools/release-version.py snapshot >> "$GITHUB_OUTPUT"
 
           # A nightly that is identical to yesterday's is noise. A manual run
           # builds anyway, because that is what asking for it means.
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+          if [ -n "$reason" ]; then
+            echo "build=false" >> "$GITHUB_OUTPUT"
+            echo "::warning title=Nothing is built or published::$reason"
+            echo "$reason" >> "$GITHUB_STEP_SUMMARY"
+          elif [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             echo "build=true" >> "$GITHUB_OUTPUT"
           elif [ "$(git rev-parse HEAD)" != "$(git rev-parse --verify "refs/tags/nightly^{commit}" 2>/dev/null || true)" ]; then
             echo "build=true" >> "$GITHUB_OUTPUT"
