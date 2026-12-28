@@ -111,14 +111,85 @@ jobs:
             echo "master has not moved since the last nightly" >> "$GITHUB_STEP_SUMMARY"
           fi
 
+  # The image the KWin master builds run in. Its base and KWin's packages come from
+  # KDE's servers, and those turn runners away or go down for days: from
+  # 2026-12-23 to 2026-12-28 at least one compiler's job failed there every
+  # night, before it had compiled anything. So the image is built once for both
+  # and kept for a week, and a night that cannot build it uses the newest one a
+  # scheduled night kept and says so. After a week without a new one this job
+  # fails, because by then the build no longer says anything about KWin master.
+  # The artifact's name carries a hash of what the image is made from, so a
+  # change to that is never checked in an image that lacks it.
+  #
+  # The compilers get the artifact's ID, so that both, and one started again
+  # later, use the very same image or fail. Once that image has expired, start
+  # this job again and the compilers follow it.
+  kwin-master-image:
+    name: Get KDE neon unstable's image
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      artifact: ${{ steps.kept.outputs.artifact || steps.upload.outputs.artifact-id }}
+      run: ${{ steps.kept.outputs.run || github.run_id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: name
+        env:
+          INPUTS: ${{ hashFiles('containers/neon-unstable/Containerfile', 'debian/control') }}
+        run: echo "name=neon-unstable-image-$INPUTS" >> "$GITHUB_OUTPUT"
+      - id: build
+        uses: ./.github/actions/build-container-image
+        continue-on-error: true
+        # A server that hangs must leave time for the image kept.
+        timeout-minutes: 25
+        with:
+          environment: neon-unstable
+          archive: ${{ runner.temp }}/neon-unstable.tar
+      - id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.build.outcome == 'success'
+        with:
+          name: ${{ steps.name.outputs.name }}
+          path: ${{ runner.temp }}/neon-unstable.tar
+          if-no-files-found: error
+          # The layers in it are compressed already.
+          compression-level: 0
+          overwrite: true
+          retention-days: 7
+      - id: kept
+        if: steps.build.outcome != 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NAME: ${{ steps.name.outputs.name }}
+        run: python3 -B tools/kept-image.py "$GITHUB_REPOSITORY" "$NAME" >> "$GITHUB_OUTPUT"
+      - name: Say that the image is an earlier one
+        if: steps.build.outcome != 'success'
+        env:
+          DAY: ${{ steps.kept.outputs.day }}
+          RUN: ${{ steps.kept.outputs.run }}
+        run: |
+          text="The image could not be built, so both compilers use the one kept on $DAY by run $RUN."
+          echo "::warning title=KDE neon unstable's image is an earlier one::$text"
+          echo "$text" >> "$GITHUB_STEP_SUMMARY"
+
   # KWin master is a moving target, so a break here is usually upstream's and
-  # not the author's of whatever was pushed. It costs a pull request nothing and
-  # is still caught within a day. It does not gate the packages: a nightly of
+  # not the author's of whatever was pushed. It costs a pull request nothing.
+  # Every night looks for one, though a night that falls back on an earlier image
+  # looks only in that image's KWin. It does not gate the packages: a nightly of
   # the supported platforms is worth publishing even when master has moved on.
   kwin-master:
     name: Build on KDE neon unstable (${{ matrix.compiler }})
+    needs: kwin-master-image
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    permissions:
+      actions: read
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -130,6 +201,8 @@ jobs:
       - uses: ./.github/actions/run-checks
         with:
           environment: neon-unstable
+          image-artifact: ${{ needs.kwin-master-image.outputs.artifact }}
+          image-run: ${{ needs.kwin-master-image.outputs.run }}
           mode: ${{ matrix.compiler }}
           # Built, not tested: the supported target is where a failing test
           # is this repository's to answer for.

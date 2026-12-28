@@ -15,6 +15,12 @@ inputs:
   base-image:
     description: Base distribution for the package environment
     default: docker.io/library/debian:trixie
+  image-artifact:
+    description: ID of the artifact holding the container image, which is built here if empty
+    default: ''
+  image-run:
+    description: Workflow run the image artifact belongs to
+    default: ${{ github.run_id }}
   fuzz-seconds:
     description: Time budget for the fuzzing job
     default: '60'
@@ -25,9 +31,26 @@ runs:
   using: composite
   steps:
     - uses: ./.github/actions/build-container-image
+      if: inputs.image-artifact == ''
       with:
         environment: ${{ inputs.environment }}
         base-image: ${{ inputs.base-image }}
+    # Reading another run's artifact takes the token and `actions: read`.
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      if: inputs.image-artifact != ''
+      with:
+        artifact-ids: ${{ inputs.image-artifact }}
+        run-id: ${{ inputs.image-run }}
+        github-token: ${{ github.token }}
+        path: ${{ runner.temp }}/image
+    - name: Load the container image
+      if: inputs.image-artifact != ''
+      shell: bash
+      run: |
+        for archive in "$RUNNER_TEMP"/image/*.tar; do
+          docker load --input "$archive"
+          rm "$archive"
+        done
     - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |

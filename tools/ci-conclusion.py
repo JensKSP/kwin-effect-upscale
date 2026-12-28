@@ -16,12 +16,11 @@ The token is read from GH_TOKEN, as the gh command line reads it.
 
 from __future__ import annotations
 
-import json
-import subprocess
 import sys
 from typing import Any
 
 from ci_scope import TIDY_SHARDS
+from github_api import ask
 
 # A run with one of these conclusions said nothing about the commit.
 UNDECIDED = {"cancelled", "skipped", "stale", "neutral", ""}
@@ -38,26 +37,6 @@ def state(runs: list[dict[str, Any]]) -> str:
         return "missing"
     newest = max(finished, key=lambda run: run.get("created_at", ""))
     return "passed" if newest["conclusion"] == "success" else "failed"
-
-
-def ask(path: str) -> dict[str, Any]:
-    """Read from GitHub's API. What is asked for here is well within one page."""
-    try:
-        answer = subprocess.run(
-            ["gh", "api", path],
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=120,
-        )
-    except subprocess.TimeoutExpired as error:
-        message = f"GitHub did not answer {path}: the API request timed out"
-        raise RuntimeError(message) from error
-    if answer.returncode:
-        message = f"GitHub did not answer {path}: {answer.stderr.strip()}"
-        raise RuntimeError(message)
-    page: dict[str, Any] = json.loads(answer.stdout)
-    return page
 
 
 def ran_clang_tidy(repository: str, run: dict[str, Any]) -> bool:
