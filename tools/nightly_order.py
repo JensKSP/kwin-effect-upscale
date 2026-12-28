@@ -47,9 +47,19 @@ def nightly_release(repository: str) -> tuple[int, str] | None:
     query = ".[] | [.tag_name, .draft, .id, .target_commitish] | @json"
     releases = ask(f"repos/{repository}/releases", query, "--paginate").splitlines()
     nightlies = [entry for tag, *entry in map(json.loads, releases) if tag == "nightly"]
-    if not nightlies:
+    candidates = [entry for entry in nightlies if not entry[0]] or nightlies
+    if not candidates:
         return None
-    _, identifier, commit = min(nightlies)
+    if len(candidates) > 1:
+        # Only drafts can share a tag, and their IDs do not say which of them was
+        # the nightly.
+        identifiers = ", ".join(str(identifier) for _, identifier, _ in candidates)
+        message = (
+            f"Not published: the releases with the IDs {identifiers} are all drafts of the "
+            "nightly. None has been changed. Delete those that are not needed any more."
+        )
+        raise SystemExit(message)
+    ((_, identifier, commit),) = candidates
     return int(identifier), str(commit)
 
 
@@ -65,7 +75,9 @@ def reason_to_keep(repository: str, commit: str, published: str) -> str:
     )
     # A release made by hand may name a branch, which has moved on since.
     if not re.fullmatch("[0-9a-f]{40}", published):
-        message = f"Not published: the nightly's release names {published}, not a commit. {advice}"
+        message = (
+            f"Not published: the nightly's release names {published!r}, not a commit. {advice}"
+        )
         raise SystemExit(message)
     status = ask(f"repos/{repository}/compare/{published}...{commit}", ".status")
     if status in {"ahead", "identical"}:
@@ -93,11 +105,12 @@ def main(argv: list[str]) -> int:
         return 2
     repository, *commits = argv
     release = nightly_release(repository)
-    published = release[1] if release else ""
-    if commits:
-        print(reason_to_keep(repository, commits[0], published) if published else "")
+    if release is None:
+        print()
+    elif commits:
+        print(reason_to_keep(repository, commits[0], release[1]))
     else:
-        print(published)
+        print(release[1])
     return 0
 
 

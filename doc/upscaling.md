@@ -4085,8 +4085,8 @@ before publishing.
 The preceding nightly remains available until that verification succeeds.
 It also remains where the release says that it was built from a commit which the
 new one does not contain, as when an older run is started again.
-`tools/nightly_order.py` compares the two before the packages are built and
-again right before the old release is deleted.
+`tools/nightly_order.py` compares the two when the `version` job runs, before the
+packages are built, and again right before the old release is deleted.
 The final replacement is not atomic: after removing the previous nightly, the
 publisher retries promotion three times by release ID. A persistent API failure
 can leave the nightly unavailable. The failure log prints the exact command to

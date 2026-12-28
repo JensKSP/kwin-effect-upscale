@@ -615,10 +615,10 @@ and the `version` step answered `build=true` for the older `dd41aa0`.
 
 `tools/nightly_order.py` now compares the commit with the one the published
 release records, for both. It does not read the tag, which can be moved or
-deleted without the packages changing. A scheduled run skips the packages of a
-commit only where the release and the tag both name it. With the tag alone, one
-that somebody moved to the head of `master` would stop every nightly until
-`master` moves.
+deleted without the packages changing. A scheduled run takes a commit for
+published already only where the release and the tag both name it. With the tag
+alone, one that somebody moved to the head of `master` would stop every nightly
+until `master` moves.
 
 Where the two commits have diverged, or the release names a branch instead of a
 commit, the run fails and names the command that deletes the old release. For
@@ -641,5 +641,5 @@ starting nightly 50781942298 of `c141535` again would replace the one of
 GitHub should refuse their releases itself, as it did on 2026-12-19. That
 refusal was not observed for a run that was started again.
 
-Where only the failed jobs are started again, the others keep their outputs, so
-the `version` job is not asked and the publisher alone decides.
+Where only some jobs are started again, the others keep their outputs. If the
+`version` job is not among them, the publisher alone decides.
