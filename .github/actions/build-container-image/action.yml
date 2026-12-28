@@ -9,6 +9,9 @@ inputs:
   base-image:
     description: Base distribution for the package environment
     default: docker.io/library/debian:trixie
+  archive:
+    description: File to write the image to for another job, instead of loading it here
+    default: ''
 runs:
   using: composite
   steps:
@@ -16,15 +19,23 @@ runs:
     - id: date
       shell: bash
       run: echo "day=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+    - id: scope
+      shell: bash
+      env:
+        SCOPE: environment-${{ inputs.environment }}-${{ inputs.base-image }}-${{ runner.arch }}-${{ hashFiles('containers/**', 'debian/control') }}
+      run: echo "scope=$SCOPE" >> "$GITHUB_OUTPUT"
+    # An image written to a file is kept by the job that asked for it, so its
+    # layers stay out of the cache, whose 10 GB every other image shares.
     - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
       with:
         context: .
         file: containers/${{ inputs.environment }}/Containerfile
-        load: true
+        load: ${{ inputs.archive == '' }}
+        outputs: ${{ inputs.archive != '' && format('type=docker,dest={0}', inputs.archive) || '' }}
         pull: true
         tags: upscale-check:local
         build-args: |
           DEPENDENCY_EPOCH=${{ steps.date.outputs.day }}
           BASE_IMAGE=${{ inputs.base-image }}
-        cache-from: type=gha,scope=environment-${{ inputs.environment }}-${{ inputs.base-image }}-${{ runner.arch }}-${{ hashFiles('containers/**', 'debian/control') }}
-        cache-to: type=gha,mode=max,scope=environment-${{ inputs.environment }}-${{ inputs.base-image }}-${{ runner.arch }}-${{ hashFiles('containers/**', 'debian/control') }}
+        cache-from: ${{ inputs.archive == '' && format('type=gha,scope={0}', steps.scope.outputs.scope) || '' }}
+        cache-to: ${{ inputs.archive == '' && format('type=gha,mode=max,scope={0}', steps.scope.outputs.scope) || '' }}

@@ -153,6 +153,20 @@ cannot close that gate.
   `mk-build-deps` up to four times, after 30, 60 and 120 seconds. Checked
   under dash with a failing and a passing command; the image itself is rebuilt
   by the next nightly, not here.
+- **neon's servers: worked around on 2026-12-28, not yet seen in a hosted run.**
+  The nightlies of 2026-12-23 to 2026-12-28 on `e0a92fb` were red with every
+  other job green: nine of their twelve neon jobs failed while building the
+  image. Six got 403 Forbidden for the registry token from `invent.kde.org`,
+  two of them within a minute of the other compiler's job getting one. One timed
+  out at `invent-registry.kde.org`, and two got 502 Bad Gateway from
+  `archive.neon.kde.org` through all four tries. The retries of 2026-09-29 do
+  not outlast that. The job `Get KDE neon unstable's image` now builds the image
+  once for both compilers and keeps it for a week as an artifact; where it
+  cannot, `tools/kept-image.py` finds the newest one a scheduled nightly kept.
+  The image is no longer in the Actions cache, which held 11.2 GB of its 10 GB
+  that day, 3.0 GB of it one layer of neon's base. An artifact is not part of
+  that limit. There is nothing to fall back on until one scheduled nightly has
+  built the image, so the first one still depends on KDE's servers.
 - **openSUSE mirrors: fixed on 2026-10-02 (item 97).** The retries above did
   not help when download.opensuse.org sent the arm64 runners all day to
   mirrors with missing or mismatched aarch64 packages: zypper aborts on a

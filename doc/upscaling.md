@@ -3980,14 +3980,22 @@ CI's final `Quality gate` requires every supported-platform check to succeed.
 Both tagged releases and nightly publication depend on these checks for their
 own commit. Nightly also builds against neon with GCC and Clang, independently
 of publication; it compiles and does not test, because what that job answers is
-whether the effect still builds against a KWin nobody here controls. It also
-runs the checks on the newest KWin a package ships for, the target
-`tools/ci_targets.py` marks as checked, currently Kubuntu 26.04's KWin 6.6, on
-both architectures. That job does not gate publication either; it is the only
-hosted run of the test suite, the X11 sessions above all, on that KWin. Container dependencies refresh
-daily; action commits and Python checker versions are pinned. Dependabot proposes
-updates weekly for the actions used by the workflows and by the four composite
-actions under `.github/actions/`, and for the base images of
+whether the effect still builds against a KWin nobody here controls. Neon's
+image and its KWin packages come from KDE's registry and archive, which can
+refuse a runner or be down for days, so the nightly builds the image once for
+both compilers and keeps it as an artifact for a week. A night that cannot build
+it uses the newest one a scheduled nightly kept from the same Containerfile and
+`debian/control`, with a warning that names its day, and says nothing about a
+KWin newer than that. Once none is left, the job that gets the image fails, and
+the compilers do not start. The nightly also runs the checks on the newest KWin
+a package ships for, the target `tools/ci_targets.py` marks as checked, currently
+Kubuntu 26.04's KWin 6.6, on both architectures. That job does not gate
+publication either; it is the only hosted run of the test suite, the X11 sessions
+above all, on that KWin.
+Container dependencies refresh daily, neon's only as often as its image can be
+built; action commits and Python checker versions are pinned. Dependabot
+proposes updates weekly for the actions used by the workflows and by the four
+composite actions under `.github/actions/`, and for the base images of
 `containers/trixie`, `containers/neon-unstable` and `containers/package`.
 The pre-commit hooks have their own updater, `tools/update-hooks.py`, and no
 other: every Monday the Hook updates workflow runs it and states in its
@@ -4021,7 +4029,8 @@ the job leaves behind — `Build` an artefact, `Test` a verdict on one, `Run` a
 check that leaves nothing, `Release` what ships. Other jobs are named for what
 they do rather than by this pattern, among them `Check Commit Messages`,
 `Select targets`, `Work out whether to build`, `Check the tag`,
-`Build on KDE neon unstable (gcc)` and the instrumented `Run / coverage`.
+`Get KDE neon unstable's image`, `Build on KDE neon unstable (gcc)` and the
+instrumented `Run / coverage`.
 
 **Each package is built once.** Debian alone is built twice, in separate source
 directories with the commit timestamp as `SOURCE_DATE_EPOCH` and a
