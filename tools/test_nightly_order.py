@@ -221,9 +221,10 @@ class OrderTest(unittest.TestCase):
     def test_the_published_release_counts_before_any_draft(self) -> None:
         """A draft alone counts too: it was the nightly until its tag was deleted."""
         old, current = ["nightly", True, 3, "a" * 40], ["nightly", False, 7, "c" * 40]
+        later = ["nightly", True, 9, "d" * 40]
         other = ["nightly-staging-42", True, 1, "b" * 40]
         for releases, expected in (
-            ([other, old, old, current], (7, "c" * 40)),
+            ([other, old, later, current], (7, "c" * 40)),
             ([other, old], (3, "a" * 40)),
             ([other], None),
         ):
