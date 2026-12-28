@@ -60,10 +60,11 @@ Laid down by Jens, 2026-09-17.
   moved. Its tag is deleted and recreated each time; do not point anything at it
   that needs a stable URL for a fixed build.
 - **An older nightly never replaces a newer one.** A run that is started again
-  keeps the commit it had. Where the published nightly was built from a commit
-  that is not an ancestor of it, no packages are built and the publisher refuses.
-  The head of `master` may always be published, so a nightly that is not from
-  `master` as it is now gives way to the next new run.
+  keeps the commit it had. The publisher refuses it unless the published nightly
+  was built from the same commit or an ancestor. The `version` job asks first,
+  so that no packages are built where the nightly is newer. Where neither commit
+  is the older one, as after a rewritten `master`, the run fails until a person
+  deletes the nightly's release. That decision is never the workflow's.
 - **A merge that changes a workflow file stops a release that is still being
   built.** GitHub refuses to publish a commit that holds a file under
   `.github/workflows/` which the default branch lacks or has changed, unless the

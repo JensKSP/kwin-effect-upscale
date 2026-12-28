@@ -82,7 +82,8 @@ jobs:
           VERIFY_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.verify-only }}
         run: |
           # A run that is started again keeps its old commit, and the publisher
-          # refuses that one where a newer nightly has been published since.
+          # refuses that one where a newer nightly has been published since. Where
+          # neither of the two commits is the older one, this step fails.
           reason=
           if [ "$VERIFY_ONLY" != true ]; then
             test "$GITHUB_REF" = refs/heads/master

@@ -5,8 +5,9 @@
 
     nightly_order.py <owner/repository> [<commit>]
 
-Prints the reason, or an empty line where the commit may be published. Without a
-commit it prints the one the published nightly was built from, if any.
+Prints the reason where the nightly is newer, or an empty line where the commit
+may be published. It fails where neither commit is the older one, or GitHub does
+not say. Without a commit it prints the one the nightly was built from, if any.
 
 A run that is started again keeps the commit it had, while a later run may have
 published a newer one. The nightly asks before it builds, and publish-release.py
@@ -35,52 +36,42 @@ def ask(path: str, query: str, *options: str) -> str:
     return answer.stdout.strip()
 
 
-def published_commit(repository: str) -> str:
-    """Name the commit the published nightly was built from, or nothing.
+def nightly_release(repository: str) -> tuple[int, str] | None:
+    """Find the nightly's release: its ID and the commit it was built from.
 
-    The release records it. The tag does not have to agree: it can be moved or
-    deleted without the packages changing. GitHub makes a draft of a release
-    whose tag is deleted, and a draft is nothing published.
+    The release records the commit. The tag does not have to agree: it can be
+    moved or deleted without the packages changing. GitHub makes a draft of a
+    release whose tag is deleted, so a draft counts where nothing is published.
     """
-    query = ".[] | [.tag_name, .draft, .target_commitish] | @json"
-    for line in ask(f"repos/{repository}/releases", query, "--paginate").splitlines():
-        tag, draft, commit = json.loads(line)
-        if tag == "nightly" and not draft:
-            return str(commit)
-    return ""
+    query = ".[] | [.tag_name, .draft, .id, .target_commitish] | @json"
+    releases = ask(f"repos/{repository}/releases", query, "--paginate").splitlines()
+    nightlies = [entry for tag, *entry in map(json.loads, releases) if tag == "nightly"]
+    if not nightlies:
+        return None
+    _, identifier, commit = min(nightlies)
+    return int(identifier), str(commit)
 
 
-def contains(repository: str, commit: str, published: str) -> bool:
-    """Say whether the published commit is this one or an ancestor of it."""
-    try:
-        status = ask(f"repos/{repository}/compare/{published}...{commit}", ".status")
-    except RuntimeError as error:
-        # The repository has answered twice by now, so this is not about access:
-        # it is the answer for a commit that is gone from the repository, and
-        # for two that have no history in common.
-        if "HTTP 404" in str(error):
-            return False
-        raise
-    return status in {"ahead", "identical"}
-
-
-def reason_to_keep(repository: str, commit: str) -> str:
-    """Say why the published nightly stays, or nothing where it may be replaced."""
-    published = published_commit(repository)
-    if not published:
+def reason_to_keep(repository: str, commit: str, published: str) -> str:
+    """Say why a nightly of the published commit stays, or nothing where it may go."""
+    status = ask(f"repos/{repository}/compare/{published}...{commit}", ".status")
+    if status in {"ahead", "identical"}:
         return ""
-    # Nothing on master is newer than its head, so a nightly that the head does
-    # not contain is not from master as it is now: the branch was rewritten, or
-    # the release was made from elsewhere. It must not stay for ever.
-    if commit == ask(f"repos/{repository}/git/ref/heads/master", ".object.sha"):
-        return ""
-    if contains(repository, commit, published):
-        return ""
-    return (
-        f"Not published: the published nightly was built from {published}, which is not an "
-        f"ancestor of {commit}. It has not been changed. A run that is started again keeps its "
-        "old commit; start a new run to publish the head of master."
+    if status == "behind":
+        return (
+            f"Not published: the nightly was built from {published}, which is newer than "
+            f"{commit}. It has not been changed. A run that is started again keeps its old "
+            "commit; start a new run to publish the head of master."
+        )
+    # Deleting a release cannot be taken back, so what is left of a rewritten
+    # branch is a person's to give up. The run fails, or nobody would notice
+    # that there are no nightlies any more.
+    message = (
+        f"Not published: the nightly was built from {published}, which is not an ancestor of "
+        f"{commit}, nor the other way round. It has not been changed. If it is not needed any "
+        "more, delete it with: gh release delete nightly --cleanup-tag"
     )
+    raise SystemExit(message)
 
 
 def main(argv: list[str]) -> int:
@@ -88,7 +79,13 @@ def main(argv: list[str]) -> int:
     if len(argv) not in {1, 2}:
         print(__doc__, file=sys.stderr)
         return 2
-    print(reason_to_keep(*argv) if argv[1:] else published_commit(*argv))
+    repository, *commits = argv
+    release = nightly_release(repository)
+    published = release[1] if release else ""
+    if commits:
+        print(reason_to_keep(repository, commits[0], published) if published else "")
+    else:
+        print(published)
     return 0
 
 

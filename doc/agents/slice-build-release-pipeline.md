@@ -620,9 +620,17 @@ commit only where the release and the tag both name it. With the tag alone, one
 that somebody moved to the head of `master` would stop every nightly until
 `master` moves.
 
+Where neither commit is an ancestor of the other, the run fails and names the
+command that deletes the old release. Letting the head of `master` replace it
+was tried and dropped in review: only a rewritten `master` or a release made by
+hand leads there, and the deletion cannot be taken back. The publisher deletes
+the release it compared by its ID, and a tag that is left without a release,
+under which GitHub would publish the new packages with the old commit.
+
 Observed: asked about the real repository, it refuses `c141535` and lets
 `e0a92fb` pass. The new tests fail against the old publisher and the old
-workflow step. Not observed: a hosted run that is started again.
+workflow step. Not observed: a hosted run that is started again, and the two
+deletions through the API on GitHub, which the next published nightly makes.
 
 A run can be started again for 30 days and checks out its old commit, so the
 check is missing from the tools of every earlier run. Until this is on `master`,

@@ -26,11 +26,11 @@ if os.environ["TEST_PUBLISHED"] == "unanswered":
     sys.exit("gh: Bad Gateway (HTTP 502)")
 if path.endswith("/releases"):
     if os.environ["TEST_PUBLISHED"]:
-        print(json.dumps(["nightly", False, os.environ["TEST_PUBLISHED"]]))
-elif path.endswith("/git/ref/heads/master"):
-    print(git("rev-parse", "master").stdout)
+        print(json.dumps(["nightly", False, 7, os.environ["TEST_PUBLISHED"]]))
 else:
     base, head = path.rpartition("/")[2].split("...")
+    if git("merge-base", base, head).returncode:
+        sys.exit(f"gh: No common ancestor between {{base}} and {{head}}. (HTTP 404)")
     if base == head:
         print("identical")
     elif git("merge-base", "--is-ancestor", base, head).returncode == 0:
@@ -46,7 +46,7 @@ class BuildDecisionTest(unittest.TestCase):
     """The step of the workflow itself runs here, not a copy of it."""
 
     def setUp(self) -> None:
-        """Make three commits on master and one beside them."""
+        """Make three commits on master, one beside them and one without a parent."""
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
@@ -73,6 +73,8 @@ class BuildDecisionTest(unittest.TestCase):
         self.older, self.middle, self.newest = (self.commit(name) for name in ("1", "2", "3"))
         self.git("checkout", "--quiet", "--detach", self.older)
         self.elsewhere = self.commit("elsewhere")
+        tree = self.git("rev-parse", "HEAD^{tree}")
+        self.unrelated = self.git("commit-tree", "-m", "unrelated", tree)
         steps = yaml.safe_load(WORKFLOW.read_text())["jobs"]["version"]["steps"]
         (self.step,) = (step["run"] for step in steps if step.get("id") == "check")
 
@@ -114,6 +116,7 @@ class BuildDecisionTest(unittest.TestCase):
             cwd=self.checkout,
             check=True,
             capture_output=True,
+            text=True,
             env={
                 **self.environment,
                 "PATH": f"{self.root / 'bin'}{os.pathsep}{os.environ['PATH']}",
@@ -149,7 +152,7 @@ class BuildDecisionTest(unittest.TestCase):
             with self.subTest(event=event):
                 build, summary = self.decide(self.older, self.newest, event=event)
                 self.assertEqual(build, "false")
-                self.assertIn(f"not an ancestor of {self.older}", summary)
+                self.assertIn(f"which is newer than {self.older}", summary)
 
     def test_the_published_commit_is_built_only_by_hand(self) -> None:
         """Its nightly would be the same again, which only a person can want."""
@@ -179,10 +182,16 @@ class BuildDecisionTest(unittest.TestCase):
                 self.assertEqual(build, "false")
                 self.assertIn(f"built from {self.newest}", summary)
 
-    def test_a_nightly_from_elsewhere_yields_to_the_head_of_master(self) -> None:
-        """An older run cannot tell what it would replace; a new one always builds."""
-        self.assertEqual(self.decide(self.middle, self.elsewhere)[0], "false")
-        self.assertEqual(self.decide(self.newest, self.elsewhere), ("true", ""))
+    def test_a_nightly_without_an_order_fails_the_run(self) -> None:
+        """A green run that skips every night would hide that there are none."""
+        for published, reason in (
+            (self.elsewhere, "gh release delete nightly"),
+            (self.unrelated, "No common ancestor"),
+        ):
+            with self.subTest(reason=reason):
+                with self.assertRaises(subprocess.CalledProcessError) as failure:
+                    self.decide(self.newest, published)
+                self.assertIn(reason, failure.exception.stderr)
 
     def test_verification_builds_any_commit(self) -> None:
         """It publishes nothing, and so does not ask what is published."""
@@ -195,8 +204,9 @@ class BuildDecisionTest(unittest.TestCase):
 
     def test_an_unanswered_question_stops_the_run(self) -> None:
         """An error must not pass for the answer that nothing is in the way."""
-        with self.assertRaises(subprocess.CalledProcessError):
+        with self.assertRaises(subprocess.CalledProcessError) as failure:
             self.decide(self.newest, "unanswered")
+        self.assertIn("HTTP 502", failure.exception.stderr)
 
 
 if __name__ == "__main__":
