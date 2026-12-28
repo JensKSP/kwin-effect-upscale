@@ -602,3 +602,44 @@ and changing it instead of deleting it is an update GitHub may refuse as well.
 Observed: asked about the real repository, the comparison names `ci.yml` for
 326b2ba and nothing for f43bcba, and the new tests fail against the old
 publisher. Not observed: a real refusal with the new message.
+
+### An older nightly over a newer one, 2026-12-28
+
+A run that is started again keeps its commit: nightly 36991809754 had
+`3e1245c93b` in its first and in its fifth attempt. The `version` job built
+whenever that commit was not the one the `nightly` tag names, in either
+direction, and the publisher compared nothing but workflow files before it
+deleted the published release. Observed before the change: for `c141535`, one
+commit behind the published `e0a92fb`, the publisher's comparison names no file,
+and the `version` step answered `build=true` for the older `dd41aa0`.
+
+`tools/nightly_order.py` now compares the commit with the one the published
+release records, for both. It does not read the tag, which can be moved or
+deleted without the packages changing. A scheduled run skips the packages of a
+commit only where the release and the tag both name it. With the tag alone, one
+that somebody moved to the head of `master` would stop every nightly until
+`master` moves.
+
+Where the two commits have diverged, or the release names a branch instead of a
+commit, the run fails and names the command that deletes the old release. For
+two without a common ancestor GitHub answers 404, and the run fails with that.
+Letting the head of `master` replace such a nightly was tried and dropped in
+review: only a rewritten `master` or a release made by hand leads there, and the
+deletion cannot be taken back. The publisher deletes the release it compared by
+its ID, and a tag that is left without a release, under which GitHub would
+publish the new packages with the old commit.
+
+Observed: asked about the real repository, it refuses `c141535` and lets
+`e0a92fb` pass. The new tests fail against the old publisher and the old
+workflow step. Not observed: a hosted run that is started again, and the two
+deletions through the API on GitHub, which the next published nightly makes.
+
+A run can be started again for 30 days and checks out its old commit, so the
+check is missing from the tools of every earlier run. Until this is on `master`,
+starting nightly 50781942298 of `c141535` again would replace the one of
+`e0a92fb`. After that `nightly.yml` differs from the one in those commits, and
+GitHub should refuse their releases itself, as it did on 2026-12-19. That
+refusal was not observed for a run that was started again.
+
+Where only the failed jobs are started again, the others keep their outputs, so
+the `version` job is not asked and the publisher alone decides.

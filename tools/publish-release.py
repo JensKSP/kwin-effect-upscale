@@ -14,6 +14,7 @@ import time
 from pathlib import Path
 
 import ci_targets
+from nightly_order import ask, nightly_release, reason_to_keep
 from release_assets import digest, validate_version
 
 
@@ -89,6 +90,34 @@ def change(repository: str, commit: str, *command: str, nightly: bool) -> None:
             if files:
                 raise SystemExit(refusal(files, commit, nightly=nightly)) from error
         raise
+
+
+def replaceable_nightly(repository: str, commit: str) -> int | None:
+    """Find the release this commit may replace, and stop where it may not."""
+    release = nightly_release(repository)
+    if release is None:
+        return None
+    identifier, published = release
+    reason = reason_to_keep(repository, commit, published)
+    if reason:
+        raise SystemExit(reason)
+    return identifier
+
+
+def make_room(repository: str, tag: str, commit: str) -> None:
+    """Delete the nightly that was compared, and the tag, for the new one."""
+    # The tag may also be left from a release somebody deleted. GitHub would
+    # publish under it as it is, naming a commit the packages are not from.
+    # Asked first, so that nothing but the two deletions can fail halfway.
+    query = f"repos/{repository}/git/matching-refs/tags/{tag}"
+    tagged = f"refs/tags/{tag}" in ask(query, ".[].ref").splitlines()
+    # Last of all, because the deletion is what cannot be taken back. It names
+    # the release that was compared, not whichever has the tag by then.
+    replaced = replaceable_nightly(repository, commit)
+    if replaced is not None:
+        run("gh", "api", "--method", "DELETE", f"repos/{repository}/releases/{replaced}")
+    if tagged:
+        run("gh", "api", "--method", "DELETE", f"repos/{repository}/git/refs/tags/{tag}")
 
 
 def promote(repository: str, release_id: int, tag: str, commit: str) -> None:
@@ -270,6 +299,10 @@ def main() -> None:
     if not nightly and tag in releases and not releases[tag]:
         verify_download(tag, arguments.directory)
         return
+    if nightly:
+        # Also asked below, where it counts. Here it spares the upload and a
+        # draft that nobody would publish.
+        replaceable_nightly(repository, commit)
     title = f"{'Nightly' if nightly else 'kwin-effect-upscale'} {arguments.version}"
     if draft not in releases:
         command = [
@@ -317,7 +350,7 @@ def main() -> None:
             Path(written).unlink()
     # The old nightly remains downloadable until the replacement's assets have
     # been uploaded and checked. A failure before here leaves it untouched.
-    if nightly and tag in releases:
+    if nightly:
         # The promotion below is refused like the creation above, and a merge
         # during the upload must not cost the nightly that is still published.
         # One in the moment after this check still does: the old release has
@@ -326,7 +359,7 @@ def main() -> None:
         files = outdated_workflows(repository, commit)
         if files:
             raise SystemExit(refusal(files, commit, nightly=nightly))
-        run("gh", "release", "delete", tag, "--cleanup-tag", "--yes")
+        make_room(repository, tag, commit)
     promote(repository, release_id, tag, commit)
 
 

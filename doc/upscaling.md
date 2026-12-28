@@ -4083,11 +4083,18 @@ names the files as downloaded from GitHub.
 The workflow uploads a draft and downloads it again to compare every asset
 before publishing.
 The preceding nightly remains available until that verification succeeds.
+It also remains where the release says that it was built from a commit which the
+new one does not contain, as when an older run is started again.
+`tools/nightly_order.py` compares the two before the packages are built and
+again right before the old release is deleted.
 The final replacement is not atomic: after removing the previous nightly, the
 publisher retries promotion three times by release ID. A persistent API failure
 can leave the nightly unavailable. The failure log prints the exact command to
 promote the already verified candidate; run it after service recovery. It uses
 the permanent release ID so a lost success response does not invalidate retries.
+Change the nightly by hand only while no Nightly run is going: runs wait for one
+another, but not for a person, and GitHub cannot replace a release and its tag
+in one step.
 
 A manual Nightly run defaults to `verify-only`: it builds the complete package
 matrix and source archive, runs the quality gates, attests the deliverables and

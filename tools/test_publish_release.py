@@ -15,6 +15,15 @@ import ci_targets
 
 PUBLISH = Path(__file__).with_name("publish-release.py").resolve()
 
+# The master the simulated GitHub knows, oldest commit first, and a commit on no
+# branch of it. A commit that is neither is gone from the repository.
+MASTER = [digit * 40 for digit in "123"]
+ELSEWHERE = "e" * 40
+GONE = "0" * 40
+
+# What makes room for a new nightly: the release that was compared, then its tag.
+REPLACED = ["releases/7", "git/refs/tags/nightly"]
+
 
 class PublicationTest(unittest.TestCase):
     """Protect the old nightly until verification, then recover promotion errors."""
@@ -41,13 +50,29 @@ args = sys.argv[1:]
 with Path("calls.jsonl").open("a") as stream:
     stream.write(json.dumps(args) + "\\n")
 mode = os.environ["TEST_FAILURE"]
-if args[:3] == ["api", "--method", "PATCH"]:
+published = os.environ["TEST_PUBLISHED"]
+if mode == "late-nightly" and Path("uploaded").exists():
+    published = "3" * 40
+if args[:3] == ["api", "--method", "DELETE"]:
+    # Another release has taken the place of the one that was compared.
+    if mode == "replaced" and "/releases/" in args[3]:
+        sys.exit("gh: Not Found (HTTP 404)")
+    Path("untagged" if "/tags/" in args[3] else "deleted").touch()
+elif args[:3] == ["api", "--method", "PATCH"]:
     state = Path("promotion-attempts")
     count = int(state.read_text()) + 1 if state.exists() else 1
     state.write_text(str(count))
     refused = mode == "workflow-after-deletion" and Path("deleted").exists()
     if refused or mode == "promotion" or (mode == "transient" and count < 3):
         sys.exit(1)
+    # GitHub ignores the commit where the tag exists.
+    target = args[args.index("-f", args.index("-f") + 1) + 1].partition("=")[2]
+    tagged = mode not in ("draft", "untagged") and not Path("untagged").exists()
+    Path("tag").write_text("stale" if tagged else target)
+elif args[0] == "api" and "/matching-refs/" in args[1]:
+    print("refs/tags/nightly-other")
+    if mode not in ("draft", "untagged"):
+        print("refs/tags/nightly")
 elif args[0] == "api" and "/contents/" in args[1]:
     # The workflow files of the built commit, or of the default branch. A merge
     # can change one before the draft is created, or later, during the upload.
@@ -57,10 +82,27 @@ elif args[0] == "api" and "/contents/" in args[1]:
     print(json.dumps(["ci.yml", "old" if built or not changed else "new"]))
     if mode == "added-workflow" and not built:
         print(json.dumps(["added.yml", "new"]))
+elif args[0] == "api" and "/compare/" in args[1]:
+    if mode == "compare":
+        sys.exit("gh: Bad Gateway (HTTP 502)")
+    base, head = args[1].rpartition("/")[2].split("...")
+    master = [digit * 40 for digit in "123"]
+    if base == "0" * 40:
+        sys.exit("gh: Not Found (HTTP 404)")
+    if base not in master:
+        print("diverged")
+    else:
+        ahead = master.index(head) - master.index(base)
+        print("ahead" if ahead > 0 else "behind" if ahead else "identical")
+elif args[0] == "api" and ".target_commitish" in args[-1]:
+    print(json.dumps(["v0.1.0", False, 5, "master"]))
+    if published:
+        print(json.dumps(["nightly", mode == "draft", 7, published]))
 elif args[0] == "api":
     if mode == "api":
         sys.exit(1)
-    print(json.dumps(["nightly", False]))
+    if published:
+        print(json.dumps(["nightly", mode == "draft"]))
     if mode != "tagged-workflow":
         print(json.dumps(["v0.1.0", False]))
 elif args[1] == "create" and mode in ("workflow", "create"):
@@ -73,8 +115,6 @@ elif args[1] == "create" and mode == "tagged-workflow":
     sys.exit("HTTP 404: Not Found")
 elif args[1] == "edit" and mode == "late-workflow":
     sys.exit("HTTP 403: Resource not accessible by integration")
-elif args[1] == "delete":
-    Path("deleted").touch()
 elif args[1] == "upload":
     if mode == "upload":
         sys.exit(1)
@@ -94,9 +134,15 @@ elif args[1] == "download":
         binary.chmod(0o755)
 
     def publish(
-        self, failure: str = "", channel: str = "nightly"
+        self,
+        failure: str = "",
+        channel: str = "nightly",
+        commit: str = MASTER[-1],
+        published: str = MASTER[0],
     ) -> subprocess.CompletedProcess[str]:
         """Execute the real publication entry point against the simulated service."""
+        for state in ("calls.jsonl", "uploaded", "deleted", "untagged", "tag"):
+            (self.root / state).unlink(missing_ok=True)
         return subprocess.run(
             [sys.executable, str(PUBLISH), "0.1.0", channel, "assets"],
             cwd=self.root,
@@ -107,15 +153,21 @@ elif args[1] == "download":
                 **os.environ,
                 "PATH": str(self.root) + os.pathsep + os.environ["PATH"],
                 "GITHUB_REPOSITORY": "example/project",
-                "GITHUB_SHA": "a" * 40,
+                "GITHUB_SHA": commit,
                 "GITHUB_RUN_ID": "42",
                 "TEST_FAILURE": failure,
+                "TEST_PUBLISHED": published,
             },
         )
 
     def calls(self) -> list[list[str]]:
         """Read the service operations issued by the publication script."""
         return [json.loads(line) for line in (self.root / "calls.jsonl").read_text().splitlines()]
+
+    def deleted(self) -> list[str]:
+        """Read what the publication script deleted, or tried to."""
+        paths = [call[3] for call in self.calls() if call[:3] == ["api", "--method", "DELETE"]]
+        return [path.removeprefix("repos/example/project/") for path in paths]
 
     def test_failure_preserves_previous_nightly(self) -> None:
         """API, upload and verification errors never delete a published release."""
@@ -129,11 +181,9 @@ elif args[1] == "download":
             "view",
         ):
             with self.subTest(failure=failure):
-                (self.root / "calls.jsonl").unlink(missing_ok=True)
-                (self.root / "uploaded").unlink(missing_ok=True)
                 result = self.publish(failure)
                 self.assertNotEqual(result.returncode, 0)
-                self.assertFalse(any(call[:2] == ["release", "delete"] for call in self.calls()))
+                self.assertEqual(self.deleted(), [])
                 self.assertFalse(any(call[:2] == ["release", "edit"] for call in self.calls()))
                 self.assertFalse(any("PATCH" in call for call in self.calls()))
 
@@ -141,7 +191,6 @@ elif args[1] == "download":
         """GitHub's bare 403 does not say that a merge changed a workflow file."""
         for failure in ("workflow", "late-workflow"):
             with self.subTest(failure=failure):
-                (self.root / "uploaded").unlink(missing_ok=True)
                 result = self.publish(failure)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("the default branch differ in ci.yml", result.stderr)
@@ -165,7 +214,7 @@ elif args[1] == "download":
         self.assertTrue(any(call[:2] == ["release", "edit"] for call in self.calls()))
         self.assertIn("HTTP 403", result.stderr)
         self.assertIn("the default branch differ in ci.yml", result.stderr)
-        self.assertFalse(any(call[:2] == ["release", "delete"] for call in self.calls()))
+        self.assertEqual(self.deleted(), [])
 
     def test_other_failure_is_not_blamed_on_a_workflow_file(self) -> None:
         """Another error stands as it is, also while a workflow file differs."""
@@ -183,8 +232,7 @@ elif args[1] == "download":
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("only a token that may change workflows", result.stderr)
         self.assertIn("retry promotion with: gh api --method PATCH", result.stderr)
-        deleted = [call[2] for call in self.calls() if call[:2] == ["release", "delete"]]
-        self.assertEqual(deleted, ["nightly"])
+        self.assertEqual(self.deleted(), REPLACED)
 
     def test_workflow_file_only_on_the_default_branch_does_not_matter(self) -> None:
         """GitHub asks what the released commit adds or modifies, not what it lacks."""
@@ -197,10 +245,84 @@ elif args[1] == "download":
         result = self.publish()
         self.assertEqual(result.returncode, 0, result.stderr)
         operations = [call[1] for call in self.calls() if call[0] == "release"]
-        self.assertEqual(operations, ["create", "upload", "download", "view", "delete"])
+        self.assertEqual(operations, ["create", "upload", "download", "view"])
+        self.assertEqual(self.deleted(), REPLACED)
         self.assertEqual(
             self.calls()[-1][:4], ["api", "--method", "PATCH", "repos/example/project/releases/123"]
         )
+
+    def test_older_or_equal_nightly_is_replaced(self) -> None:
+        """Also where master has moved on since the run started."""
+        for commit, published in (
+            (MASTER[2], MASTER[1]),
+            (MASTER[2], MASTER[2]),
+            (MASTER[1], MASTER[0]),
+        ):
+            with self.subTest(commit=commit[0], published=published[0]):
+                result = self.publish(commit=commit, published=published)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(self.deleted(), REPLACED)
+                deletion = next(i for i, call in enumerate(self.calls()) if "DELETE" in call)
+                self.assertIn("/compare/", self.calls()[deletion - 1][1])
+                self.assertEqual((self.root / "tag").read_text(), commit)
+
+    def test_nightly_is_not_replaced_by_a_commit_that_lacks_it(self) -> None:
+        """A run started again may be older; a rewritten branch leaves no order."""
+        for commit, published, reason in (
+            (MASTER[0], MASTER[1], f"which is newer than {MASTER[0]}"),
+            (MASTER[1], MASTER[2], f"which is newer than {MASTER[1]}"),
+            (MASTER[2], ELSEWHERE, f"not an ancestor of {MASTER[2]}, nor the other way round"),
+        ):
+            with self.subTest(commit=commit[0], published=published[0]):
+                result = self.publish(commit=commit, published=published)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(f"built from {published}", result.stderr)
+                self.assertIn(reason, result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+                # Not even a draft is left behind.
+                self.assertFalse(any(call[0] == "release" for call in self.calls()))
+                self.assertFalse(any("--method" in call for call in self.calls()))
+
+    def test_newer_nightly_published_during_the_upload_is_kept(self) -> None:
+        """What was asked before the upload does not count at the deletion."""
+        result = self.publish("late-nightly", commit=MASTER[1])
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(f"built from {MASTER[2]}", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+        operations = [call[1] for call in self.calls() if call[0] == "release"]
+        self.assertEqual(operations, ["create", "upload", "download", "view"])
+        self.assertFalse(any("--method" in call for call in self.calls()))
+
+    def test_only_the_release_that_was_compared_is_deleted(self) -> None:
+        """One that took its place meanwhile keeps its tag, and nothing is published."""
+        result = self.publish("replaced")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("HTTP 404", result.stderr)
+        self.assertEqual(self.deleted(), ["releases/7"])
+        self.assertFalse(any("PATCH" in call for call in self.calls()))
+
+    def test_missing_or_leftover_tag_does_not_matter(self) -> None:
+        """Without its tag a release is a draft; without its release a tag is stale."""
+        for mode, published, deleted in (
+            ("draft", MASTER[0], REPLACED[:1]),
+            ("untagged", "", []),
+            ("", "", REPLACED[1:]),
+        ):
+            with self.subTest(mode=mode, published=published):
+                result = self.publish(mode, published=published)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(self.deleted(), deleted)
+                self.assertEqual((self.root / "tag").read_text(), MASTER[2])
+
+    def test_unanswered_comparison_keeps_the_nightly(self) -> None:
+        """An error, also over a commit GitHub does not know, is never an answer."""
+        for mode, published, answer in (("compare", MASTER[0], "502"), ("", GONE, "404")):
+            with self.subTest(answer=answer):
+                result = self.publish(mode, published=published)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(f"HTTP {answer}", result.stderr)
+                self.assertNotIn("Not published:", result.stderr)
+                self.assertFalse(any(call[0] == "release" for call in self.calls()))
 
     def test_hosted_rename_keeps_previous_nightly_and_identifies_mismatch(self) -> None:
         """An unprepared Debian filename reproduces GitHub's asset renaming."""
@@ -209,7 +331,7 @@ elif args[1] == "download":
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("missing=['package_0.1.0~trixie_amd64.deb']", result.stderr)
         self.assertIn("unexpected=['package_0.1.0.trixie_amd64.deb']", result.stderr)
-        self.assertFalse(any(call[:2] == ["release", "delete"] for call in self.calls()))
+        self.assertEqual(self.deleted(), [])
         self.assertFalse(any("PATCH" in call for call in self.calls()))
 
     def test_transient_promotion_failure_recovers(self) -> None:
@@ -221,7 +343,7 @@ elif args[1] == "download":
         self.assertTrue(all(call == patches[0] for call in patches))
         self.assertIn("tag_name=nightly", patches[0])
         self.assertIn("draft=false", patches[0])
-        self.assertEqual(sum(call[:2] == ["release", "delete"] for call in self.calls()), 1)
+        self.assertEqual(self.deleted(), REPLACED)
 
     def test_persistent_promotion_failure_reports_recovery(self) -> None:
         """Exhausted retries retain the verified candidate and expose recovery."""
@@ -230,9 +352,7 @@ elif args[1] == "download":
         self.assertEqual(sum("PATCH" in call for call in self.calls()), 3)
         self.assertIn("retry promotion with: gh api --method PATCH", result.stderr)
         self.assertIn("repos/example/project/releases/123", result.stderr)
-        self.assertFalse(
-            any(call[:3] == ["release", "delete", "nightly-staging-42"] for call in self.calls())
-        )
+        self.assertEqual(self.deleted(), REPLACED)
 
     def test_stable_release_is_never_overwritten(self) -> None:
         """Re-running publication validates the existing release without mutating it."""
