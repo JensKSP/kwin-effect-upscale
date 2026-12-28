@@ -18,6 +18,7 @@ GH_TOKEN, as the gh command line reads it.
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 
@@ -53,7 +54,19 @@ def nightly_release(repository: str) -> tuple[int, str] | None:
 
 
 def reason_to_keep(repository: str, commit: str, published: str) -> str:
-    """Say why a nightly of the published commit stays, or nothing where it may go."""
+    """Say why a nightly of the published commit stays, or nothing where it may go.
+
+    Where that cannot be said, the run fails: deleting a release cannot be taken
+    back, and a green run that skips every night would hide that there are none.
+    """
+    advice = (
+        "It has not been changed. If it is not needed any more, delete it with: "
+        "gh release delete nightly --cleanup-tag"
+    )
+    # A release made by hand may name a branch, which has moved on since.
+    if not re.fullmatch("[0-9a-f]{40}", published):
+        message = f"Not published: the nightly's release names {published}, not a commit. {advice}"
+        raise SystemExit(message)
     status = ask(f"repos/{repository}/compare/{published}...{commit}", ".status")
     if status in {"ahead", "identical"}:
         return ""
@@ -63,15 +76,14 @@ def reason_to_keep(repository: str, commit: str, published: str) -> str:
             f"{commit}. It has not been changed. A run that is started again keeps its old "
             "commit; start a new run to publish the head of master."
         )
-    # Deleting a release cannot be taken back, so what is left of a rewritten
-    # branch is a person's to give up. The run fails, or nobody would notice
-    # that there are no nightlies any more.
-    message = (
-        f"Not published: the nightly was built from {published}, which is not an ancestor of "
-        f"{commit}, nor the other way round. It has not been changed. If it is not needed any "
-        "more, delete it with: gh release delete nightly --cleanup-tag"
-    )
-    raise SystemExit(message)
+    if status == "diverged":
+        message = (
+            f"Not published: the nightly was built from {published}, which is not an ancestor "
+            f"of {commit}, nor the other way round. {advice}"
+        )
+        raise SystemExit(message)
+    message = f"GitHub compared {published} with {commit} and answered {status!r}"
+    raise RuntimeError(message)
 
 
 def main(argv: list[str]) -> int:

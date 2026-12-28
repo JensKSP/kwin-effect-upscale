@@ -101,7 +101,8 @@ elif args[0] == "api" and ".target_commitish" in args[-1]:
 elif args[0] == "api":
     if mode == "api":
         sys.exit(1)
-    print(json.dumps(["nightly", False]))
+    if published:
+        print(json.dumps(["nightly", mode == "draft"]))
     if mode != "tagged-workflow":
         print(json.dumps(["v0.1.0", False]))
 elif args[1] == "create" and mode in ("workflow", "create"):

@@ -8,9 +8,11 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import yaml
 from git_fixture import without_repository
+from nightly_order import reason_to_keep
 
 TOOLS = Path(__file__).resolve().parent
 WORKFLOW = TOOLS.parent / ".github/workflows/nightly.yml"
@@ -207,6 +209,31 @@ class BuildDecisionTest(unittest.TestCase):
         with self.assertRaises(subprocess.CalledProcessError) as failure:
             self.decide(self.newest, "unanswered")
         self.assertIn("HTTP 502", failure.exception.stderr)
+
+
+class OrderTest(unittest.TestCase):
+    """Only an answer that settles the order lets the nightly go or stay."""
+
+    def test_a_release_that_names_no_commit_decides_nothing(self) -> None:
+        """A branch would be compared as it is now, not as the packages were built."""
+        with mock.patch("nightly_order.ask", return_value="identical") as ask:
+            for published in ("master", "e0a92fb"):
+                with (
+                    self.subTest(published=published),
+                    self.assertRaisesRegex(SystemExit, f"names {published}, not a commit"),
+                ):
+                    reason_to_keep("example/project", "a" * 40, published)
+        ask.assert_not_called()
+
+    def test_an_answer_nobody_expects_is_an_error(self) -> None:
+        """It says nothing about the two commits, so there is no advice either."""
+        for status in ("", "null", "unknown"):
+            with (
+                self.subTest(status=status),
+                mock.patch("nightly_order.ask", return_value=status),
+                self.assertRaisesRegex(RuntimeError, f"answered '{status}'"),
+            ):
+                reason_to_keep("example/project", "a" * 40, "b" * 40)
 
 
 if __name__ == "__main__":

@@ -61,10 +61,11 @@ Laid down by Jens, 2026-09-17.
   that needs a stable URL for a fixed build.
 - **An older nightly never replaces a newer one.** A run that is started again
   keeps the commit it had. The publisher refuses it unless the published nightly
-  was built from the same commit or an ancestor. The `version` job asks first,
-  so that no packages are built where the nightly is newer. Where neither commit
-  is the older one, as after a rewritten `master`, the run fails until a person
-  deletes the nightly's release. That decision is never the workflow's.
+  was built from the same commit or an ancestor. The `version` job asks before
+  the packages are built, but not where only the failed jobs are started again.
+  Where neither commit is the older one, as after a rewritten `master`, the run
+  fails until a person deletes the nightly's release. That decision is never the
+  workflow's.
 - **A merge that changes a workflow file stops a release that is still being
   built.** GitHub refuses to publish a commit that holds a file under
   `.github/workflows/` which the default branch lacks or has changed, unless the
