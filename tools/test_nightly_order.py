@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Run the nightly's decision whether to build, in a Git repository of its own."""
 
+import json
 import os
 import subprocess
 import sys
@@ -12,7 +13,7 @@ from unittest import mock
 
 import yaml
 from git_fixture import without_repository
-from nightly_order import reason_to_keep
+from nightly_order import nightly_release, reason_to_keep
 
 TOOLS = Path(__file__).resolve().parent
 WORKFLOW = TOOLS.parent / ".github/workflows/nightly.yml"
@@ -28,7 +29,8 @@ if os.environ["TEST_PUBLISHED"] == "unanswered":
     sys.exit("gh: Bad Gateway (HTTP 502)")
 if path.endswith("/releases"):
     if os.environ["TEST_PUBLISHED"]:
-        print(json.dumps(["nightly", False, 7, os.environ["TEST_PUBLISHED"]]))
+        target = os.environ["TEST_PUBLISHED"].replace("nameless", "")
+        print(json.dumps(["nightly", False, 7, target]))
 else:
     base, head = path.rpartition("/")[2].split("...")
     if git("merge-base", base, head).returncode:
@@ -106,7 +108,7 @@ class BuildDecisionTest(unittest.TestCase):
         """
         self.git("checkout", "--quiet", "--detach", commit)
         self.git("update-ref", "--no-deref", "-d", "refs/tags/nightly")
-        if tag is None and published != "unanswered":
+        if tag is None and published not in ("unanswered", "nameless"):
             tag = published
         if tag:
             self.git("tag", "nightly", tag)
@@ -189,6 +191,8 @@ class BuildDecisionTest(unittest.TestCase):
         for published, reason in (
             (self.elsewhere, "gh release delete nightly"),
             (self.unrelated, "No common ancestor"),
+            (self.unrelated, f"still exists and shares its history with {self.newest}"),
+            ("nameless", "names '', not a commit"),
         ):
             with self.subTest(reason=reason):
                 with self.assertRaises(subprocess.CalledProcessError) as failure:
@@ -214,16 +218,53 @@ class BuildDecisionTest(unittest.TestCase):
 class OrderTest(unittest.TestCase):
     """Only an answer that settles the order lets the nightly go or stay."""
 
+    def test_the_published_release_counts_before_any_draft(self) -> None:
+        """A draft alone counts too: it was the nightly until its tag was deleted."""
+        old, current = ["nightly", True, 3, "a" * 40], ["nightly", False, 7, "c" * 40]
+        later = ["nightly", True, 9, "d" * 40]
+        other = ["nightly-staging-42", True, 1, "b" * 40]
+        for releases, expected in (
+            ([other, old, later, current], (7, "c" * 40)),
+            ([other, old], (3, "a" * 40)),
+            ([other], None),
+        ):
+            answer = "\n".join(json.dumps(release) for release in releases)
+            with (
+                self.subTest(expected=expected),
+                mock.patch("nightly_order.ask", return_value=answer),
+            ):
+                self.assertEqual(nightly_release("example/project"), expected)
+
+    def test_several_drafts_alone_decide_nothing(self) -> None:
+        """The older one must not stand for the one that was published last."""
+        drafts = (["nightly", True, 3, "a" * 40], ["nightly", True, 7, "c" * 40])
+        answer = "\n".join(json.dumps(draft) for draft in drafts)
+        with (
+            mock.patch("nightly_order.ask", return_value=answer),
+            self.assertRaisesRegex(SystemExit, "IDs 3, 7 are all drafts"),
+        ):
+            nightly_release("example/project")
+
     def test_a_release_that_names_no_commit_decides_nothing(self) -> None:
         """A branch would be compared as it is now, not as the packages were built."""
         with mock.patch("nightly_order.ask", return_value="identical") as ask:
             for published in ("master", "e0a92fb"):
                 with (
                     self.subTest(published=published),
-                    self.assertRaisesRegex(SystemExit, f"names {published}, not a commit"),
+                    self.assertRaisesRegex(SystemExit, f"names '{published}', not a commit"),
                 ):
                     reason_to_keep("example/project", "a" * 40, published)
         ask.assert_not_called()
+
+    def test_a_comparison_that_fails_says_what_to_check(self) -> None:
+        """GitHub's own words stay, and nothing suggests to delete the nightly."""
+        with (
+            mock.patch("nightly_order.ask", side_effect=RuntimeError("Not Found (HTTP 404)")),
+            self.assertRaises(RuntimeError) as failure,
+        ):
+            reason_to_keep("example/project", "a" * 40, "b" * 40)
+        self.assertRegex(str(failure.exception), r"HTTP 404\)\n.*check that the token may read")
+        self.assertNotIn("delete", str(failure.exception))
 
     def test_an_answer_nobody_expects_is_an_error(self) -> None:
         """It says nothing about the two commits, so there is no advice either."""
